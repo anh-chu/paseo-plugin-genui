@@ -178,8 +178,13 @@ export function orderLayers(
 const horizontal = (direction: Direction) => direction === "LR" || direction === "RL";
 
 export function layoutFlowchart(chart: Flowchart): FlowLayout {
-  const layers = assignLayers(chart.nodes, chart.edges);
-  const rows = orderLayers(chart.nodes, chart.edges, layers);
+  // Edge labels render on one line; collapse line breaks from `<br>` here so
+  // measurement and rendering agree.
+  const edges = chart.edges.map((edge) =>
+    edge.label ? { ...edge, label: edge.label.replace(/\s*\n\s*/g, " ") } : edge,
+  );
+  const layers = assignLayers(chart.nodes, edges);
+  const rows = orderLayers(chart.nodes, edges, layers);
   const sizes = new Map(chart.nodes.map((node) => [node.id, measureNode(node)]));
   const byId = new Map(chart.nodes.map((node) => [node.id, node]));
   const across = horizontal(chart.direction);
@@ -198,7 +203,7 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
   const widestRow = Math.max(...rowBreadth, 0);
 
   const gaps = rows.map(() => LAYER_GAP);
-  for (const edge of chart.edges) {
+  for (const edge of edges) {
     if (!edge.label) continue;
     const layerA = layers.get(edge.from);
     const layerB = layers.get(edge.to);
@@ -262,22 +267,53 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
     const to = finals.get(edge.to);
     return !!from && !!to && Math.abs(to.layer - from.layer) > 1;
   };
-  const longEdges = chart.edges.filter(spans);
+  const longEdges = edges.filter(spans);
   const laneBand = longEdges.length * LANE_GAP + (longEdges.length > 0 ? LANE_GAP : 0);
 
   const contentBreadth = across ? widestRow : totalDepth;
   const lanes = new Map(longEdges.map((edge, index) => [edge, contentBreadth + LANE_GAP * (index + 1)]));
 
-  const edges = chart.edges.map((edge) =>
+  const routed = edges.map((edge) =>
     route(edge, finals.get(edge.from), finals.get(edge.to), across, lanes.get(edge)),
   );
 
+  const width = across ? totalDepth : widestRow + laneBand;
+  const height = across ? widestRow + laneBand : totalDepth;
+
+  let minX = 0;
+  let minY = 0;
+  let maxX = width;
+  let maxY = height;
+  for (const edge of routed) {
+    if (!edge.labelAt) continue;
+    const halfW = edge.labelAt.width / 2;
+    const halfH = edge.labelAt.height / 2;
+    minX = Math.min(minX, edge.labelAt.x - halfW);
+    minY = Math.min(minY, edge.labelAt.y - halfH);
+    maxX = Math.max(maxX, edge.labelAt.x + halfW);
+    maxY = Math.max(maxY, edge.labelAt.y + halfH);
+  }
+
+  const dx = minX < 0 ? -minX : 0;
+  const dy = minY < 0 ? -minY : 0;
+  const shiftedNodes =
+    dx > 0 || dy > 0 ? nodes.map((node) => ({ ...node, x: node.x + dx, y: node.y + dy })) : nodes;
+  const shiftedEdges =
+    dx > 0 || dy > 0
+      ? routed.map((edge) => ({
+          ...edge,
+          segments: edge.segments.map((seg) => ({ ...seg, x: seg.x + dx, y: seg.y + dy })),
+          arrowAt: edge.arrowAt ? { ...edge.arrowAt, x: edge.arrowAt.x + dx, y: edge.arrowAt.y + dy } : null,
+          labelAt: edge.labelAt ? { ...edge.labelAt, x: edge.labelAt.x + dx, y: edge.labelAt.y + dy } : null,
+        }))
+      : routed;
+
   return {
     direction: chart.direction,
-    nodes,
-    edges,
-    width: across ? totalDepth : widestRow + laneBand,
-    height: across ? widestRow + laneBand : totalDepth,
+    nodes: shiftedNodes,
+    edges: shiftedEdges,
+    width: maxX - minX,
+    height: maxY - minY,
   };
 }
 
