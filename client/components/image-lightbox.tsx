@@ -2,9 +2,11 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Image,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -39,7 +41,13 @@ export function ImageLightbox({
   const web = Platform.OS === "web";
   const viewport = useWindowDimensions();
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  // Image.getSize failed for a data: URI on an Android device; the Image itself still loaded and reported its size.
+  const [sizeUnknown, setSizeUnknown] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const android = Platform.OS === "android";
   const [actual, setActual] = useState(false);
+  // Android zoom relative to fit: ScrollView's maximumZoomScale pinch zoom is iOS-only.
+  const [pinch, setPinch] = useState<LightboxView>({ zoom: 1, x: 0, y: 0 });
   const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<LightboxView | null>(null);
   const stageRef = useRef<View>(null);
@@ -52,7 +60,9 @@ export function ImageLightbox({
       (width, height) => {
         if (live) setNatural({ width, height });
       },
-      () => undefined,
+      () => {
+        if (live) setSizeUnknown(true);
+      },
     );
     return () => {
       live = false;
@@ -64,7 +74,7 @@ export function ImageLightbox({
   const fit = natural === null ? 1 : Math.min(stageWidth / natural.width, stageHeight / natural.height, 1);
   const zoomable = natural !== null && fit < 1;
   const current = view ?? { zoom: fit, x: 0, y: 0 };
-  const scale = web ? current.zoom : actual ? 1 : fit;
+  const scale = web ? current.zoom : android ? fit * pinch.zoom : actual ? 1 : fit;
   const shown = natural === null ? null : { width: natural.width * scale, height: natural.height * scale };
 
   const latest = useRef({ current, fit });
@@ -129,18 +139,117 @@ export function ImageLightbox({
     setView(current.zoom > fit + 1e-3 ? null : zoomable ? { zoom: clampZoom(1, fit), x: 0, y: 0 } : view);
   };
 
+  const touch = useRef({
+    pinch,
+    bounds: { width: 0, height: 0, stageWidth: 0, stageHeight: 0 },
+    onClose,
+    lastTap: 0,
+    closeTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    gesture: { count: 0, dist: 1, cx: 0, cy: 0, zoom: 1, x: 0, y: 0, moved: false, maxTouches: 0, startedAt: 0 },
+    lastMultiTouchAt: 0,
+  });
+  touch.current.pinch = pinch;
+  touch.current.onClose = onClose;
+  touch.current.bounds = {
+    width: natural === null ? 0 : natural.width * fit,
+    height: natural === null ? 0 : natural.height * fit,
+    stageWidth,
+    stageHeight,
+  };
+  useEffect(() => () => clearTimeout(touch.current.closeTimer), []);
+
+  const responder = useRef(
+    (() => {
+      type Touch = { pageX: number; pageY: number };
+      const clamp = (zoom: number, x: number, y: number): LightboxView => {
+        const b = touch.current.bounds;
+        const z = Math.max(1, Math.min(MAX_PINCH, zoom));
+        const mx = Math.max(0, (b.width * z - b.stageWidth) / 2);
+        const my = Math.max(0, (b.height * z - b.stageHeight) / 2);
+        return { zoom: z, x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) };
+      };
+      const baseline = (touches: readonly Touch[]) => {
+        const t = touch.current;
+        const [a, b] = touches;
+        const cx = b ? (a.pageX + b.pageX) / 2 : a.pageX;
+        const cy = b ? (a.pageY + b.pageY) / 2 : a.pageY;
+        const dist = b ? Math.max(1, Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY)) : 1;
+        t.gesture = { ...t.gesture, count: touches.length, dist, cx, cy, zoom: t.pinch.zoom, x: t.pinch.x, y: t.pinch.y };
+      };
+      return PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          const g = touch.current.gesture;
+          g.moved = false;
+          g.maxTouches = e.nativeEvent.touches.length;
+          g.startedAt = Date.now();
+          baseline(e.nativeEvent.touches);
+        },
+        onPanResponderMove: (e) => {
+          const touches = e.nativeEvent.touches;
+          const g = touch.current.gesture;
+          if (touches.length === 0) return;
+          g.maxTouches = Math.max(g.maxTouches, touches.length);
+          if (touches.length !== g.count) baseline(touches);
+          const [a, b] = touches;
+          if (b) {
+            g.moved = true;
+            const dist = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+            const cx = (a.pageX + b.pageX) / 2;
+            const cy = (a.pageY + b.pageY) / 2;
+            setPinch(clamp((g.zoom * dist) / g.dist, g.x + cx - g.cx, g.y + cy - g.cy));
+            return;
+          }
+          const dx = a.pageX - g.cx;
+          const dy = a.pageY - g.cy;
+          if (!g.moved && Math.hypot(dx, dy) < 6) return;
+          g.moved = true;
+          if (touch.current.pinch.zoom > 1) setPinch(clamp(g.zoom, g.x + dx, g.y + dy));
+        },
+        onPanResponderRelease: () => {
+          const t = touch.current;
+          const now = Date.now();
+          // Without these guards, pinching on an Android device often closed the viewer as a tap.
+          if (t.gesture.maxTouches > 1) {
+            t.lastMultiTouchAt = now;
+            clearTimeout(t.closeTimer);
+            t.lastTap = 0;
+            return;
+          }
+          if (t.gesture.moved || now - t.lastMultiTouchAt < PINCH_SETTLE_MS || now - t.gesture.startedAt > TAP_MAX_MS) return;
+          if (now - t.lastTap < DOUBLE_TAP_MS) {
+            clearTimeout(t.closeTimer);
+            t.lastTap = 0;
+            setPinch(t.pinch.zoom > 1.01 ? { zoom: 1, x: 0, y: 0 } : clamp(DOUBLE_TAP_ZOOM, 0, 0));
+            return;
+          }
+          t.lastTap = now;
+          t.closeTimer = setTimeout(() => {
+            if (touch.current.pinch.zoom <= 1.01 && Date.now() - touch.current.lastMultiTouchAt > PINCH_SETTLE_MS) touch.current.onClose();
+          }, DOUBLE_TAP_MS);
+        },
+      });
+    })(),
+  ).current;
+
   const hint = web
     ? `Scroll to zoom${current.zoom > fit ? " · drag to move" : ""}${zoomable ? " · click for 100%" : ""} · Esc to close`
-    : zoomable
-      ? actual
-        ? "Tap to fit"
-        : "Tap to zoom"
-      : "";
+    : android
+      ? pinch.zoom > 1.01
+        ? "Pinch to zoom · drag to move · double-tap to fit"
+        : "Pinch or double-tap to zoom · tap to close"
+      : zoomable
+        ? actual
+          ? "Tap to fit"
+          : "Tap to zoom"
+        : "";
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.backdrop}>
-        <View style={styles.header}>
+        <View style={[styles.header, Platform.OS === "android" ? { paddingTop: 16 + (StatusBar.currentHeight ?? 0) } : null]}>
           <Text numberOfLines={1} style={styles.title}>
             {title}
             {natural !== null ? `   ${natural.width} × ${natural.height}` : ""}
@@ -175,6 +284,40 @@ export function ImageLightbox({
               <Text style={[styles.percent, styles.loading]}>Loading…</Text>
             )}
           </View>
+        ) : android ? (
+          <View
+            style={styles.androidStage}
+            onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+            {...responder.panHandlers}
+          >
+            {natural !== null ? (
+              <View
+                style={{
+                  position: "absolute",
+                  left: (stageWidth - natural.width * fit) / 2,
+                  top: (stageHeight - natural.height * fit) / 2,
+                  transform: [{ translateX: pinch.x }, { translateY: pinch.y }, { scale: pinch.zoom }],
+                }}
+              >
+                <Image source={{ uri }} resizeMode="contain" style={{ width: natural.width * fit, height: natural.height * fit }} />
+              </View>
+            ) : loadError !== null ? (
+              <Text style={[styles.percent, styles.loading]}>Could not show image: {loadError}</Text>
+            ) : sizeUnknown ? (
+              <Image
+                source={{ uri }}
+                resizeMode="contain"
+                style={{ width: stageWidth, height: stageHeight }}
+                onLoad={(e) => {
+                  const { width, height } = e.nativeEvent.source;
+                  if (width > 0 && height > 0) setNatural({ width, height });
+                }}
+                onError={(e) => setLoadError(String(e.nativeEvent.error ?? "unknown error"))}
+              />
+            ) : (
+              <Text style={[styles.percent, styles.loading]}>Loading…</Text>
+            )}
+          </View>
         ) : (
           <ScrollView
             style={styles.stage}
@@ -202,6 +345,19 @@ export function ImageLightbox({
                 >
                   {shown !== null ? (
                     <Image source={{ uri }} resizeMode="contain" style={shown} />
+                  ) : loadError !== null ? (
+                    <Text style={styles.percent}>Could not show image: {loadError}</Text>
+                  ) : sizeUnknown ? (
+                    <Image
+                      source={{ uri }}
+                      resizeMode="contain"
+                      style={{ width: stageWidth, height: stageHeight }}
+                      onLoad={(e) => {
+                        const { width, height } = e.nativeEvent.source;
+                        if (width > 0 && height > 0) setNatural({ width, height });
+                      }}
+                      onError={(e) => setLoadError(String(e.nativeEvent.error ?? "unknown error"))}
+                    />
                   ) : (
                     <Text style={styles.percent}>Loading…</Text>
                   )}
@@ -216,6 +372,12 @@ export function ImageLightbox({
   );
 }
 
+const MAX_PINCH = 6;
+const DOUBLE_TAP_ZOOM = 2.5;
+const DOUBLE_TAP_MS = 280;
+const TAP_MAX_MS = 250;
+const PINCH_SETTLE_MS = 500;
+
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.94)" },
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
@@ -225,6 +387,7 @@ const styles = StyleSheet.create({
   close: { paddingHorizontal: 14, paddingVertical: 8 },
   closeText: { color: "#f4f4f5", fontSize: 24 },
   stage: { flex: 1 },
+  androidStage: { flex: 1, overflow: "hidden" },
   webStage: { flex: 1, overflow: "hidden" },
   hint: { color: "#a1a1aa", fontSize: 12, textAlign: "center", paddingVertical: 8 },
 });
