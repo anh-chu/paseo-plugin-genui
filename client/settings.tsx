@@ -41,6 +41,19 @@ export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
+      <SettingsSection title="Sidebar">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Show Gen-UI Gallery in the sidebar"
+            hint="The gallery stays available as a workspace and Explorer panel when the sidebar item is hidden."
+            value={values.sidebarItem}
+            onValueChange={(sidebarItem) => {
+              void save({ ...values, sidebarItem }, revision);
+            }}
+          />
+        </SettingsCard>
+      </SettingsSection>
+
       <SettingsSection title="Network and web lookups">
         <SettingsCard>
           <SettingsSwitch
