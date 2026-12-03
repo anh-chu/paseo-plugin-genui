@@ -35,8 +35,8 @@ import { useItemFeedback } from "./feedback";
 
 /**
  * Column widths proportional to content.
- * Each column's grow weight is the average length of its cell text (longest line per cell), never less than
- * the header length, clamped so no column grows more than 3x the narrowest one. Every column keeps a minimum
+ * Each column's grow weight is the average length of its cell text (longest line per cell; the first column,
+ * usually row labels, uses its longest cell), never less than the header's longest word, clamped so no column grows more than 3x the narrowest one. Every column keeps a minimum
  * width; when the table is wider than its container it still scrolls horizontally.
  * (Average rather than longest: one long cell would otherwise starve every other column.)
  */
@@ -56,7 +56,11 @@ function columnWeights(columns: string[], rows: readonly unknown[]): number[] {
       lengths.push(cell === undefined || cell === null ? 0 : cellLength(cell));
     }
     const mean = lengths.length ? lengths.reduce((a, b) => a + b, 0) / lengths.length : 0;
-    return Math.max(4, col.length, mean);
+    // The first column usually names the row: size it by its longest cell so labels stay on one line.
+    const body = i === 0 && lengths.length ? Math.max(...lengths) : mean;
+    // Headers may wrap, so only their longest word sets a floor (a long header over short values stays narrow).
+    const headerWord = Math.max(0, ...col.split(/\s+/).map((w) => w.length));
+    return Math.max(4, headerWord, body);
   });
   const floor = Math.min(...raw);
   return raw.map((w) => Math.min(w, floor * COL_RATIO_MAX));
