@@ -33,6 +33,35 @@ import { InTableContext, propsKey, toneColor, usePersistedState, useUiRuntime } 
 import { hasOwnNumber } from "../../shared/logic/reply";
 import { useItemFeedback } from "./feedback";
 
+/**
+ * Column widths proportional to content.
+ * Each column's grow weight is the average length of its cell text (longest line per cell), never less than
+ * the header length, clamped so no column grows more than 3x the narrowest one. Every column keeps a minimum
+ * width; when the table is wider than its container it still scrolls horizontally.
+ * (Average rather than longest: one long cell would otherwise starve every other column.)
+ */
+const COL_MIN = 80;
+const COL_RATIO_MAX = 3;
+function cellLength(value: unknown): number {
+  if (isNode(value as never)) return 8;
+  const t = text(value as never);
+  return Math.max(...t.split("\n").map((line) => line.length), 1);
+}
+function columnWeights(columns: string[], rows: readonly unknown[]): number[] {
+  const raw = columns.map((col, i) => {
+    const lengths: number[] = [];
+    for (const row of rows) {
+      const rec = asRecord(row as never);
+      const cell = Array.isArray(row) ? row[i] : rec ? rec[col] : i === 0 ? row : undefined;
+      lengths.push(cell === undefined || cell === null ? 0 : cellLength(cell));
+    }
+    const mean = lengths.length ? lengths.reduce((a, b) => a + b, 0) / lengths.length : 0;
+    return Math.max(4, col.length, mean);
+  });
+  const floor = Math.min(...raw);
+  return raw.map((w) => Math.min(w, floor * COL_RATIO_MAX));
+}
+
 export function Table({ props }: { props: Props }) {
   const { theme, compact } = useUiRuntime();
   const columns = list(props.columns).map((col) => {
@@ -41,6 +70,7 @@ export function Table({ props }: { props: Props }) {
   });
   const rows = list(props.rows);
   const feedback = useItemFeedback(`table:${propsKey(props.rows)}`, { comments: props.comments === true, editable: false });
+  const weights = columnWeights(columns, rows);
 
   return (
     <InTableContext.Provider value={true}>
@@ -65,7 +95,7 @@ export function Table({ props }: { props: Props }) {
             {columns.map((col, idx) => (
               <View
                 key={`${col}:${idx}`}
-                style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                style={{ flexGrow: weights[idx], flexShrink: 1, flexBasis: 0, minWidth: COL_MIN, paddingHorizontal: 10, paddingVertical: 8 }}
               >
                 <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
                   {col}
@@ -96,7 +126,7 @@ export function Table({ props }: { props: Props }) {
                   return (
                     <View
                       key={cIdx}
-                      style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                      style={{ flexGrow: weights[cIdx], flexShrink: 1, flexBasis: 0, minWidth: COL_MIN, paddingHorizontal: 10, paddingVertical: 8 }}
                     >
                       {isNode(cell) ? (
                         <RenderNode node={cell} />
