@@ -33,6 +33,59 @@ import { InTableContext, propsKey, toneColor, usePersistedState, useUiRuntime } 
 import { hasOwnNumber } from "../../shared/logic/reply";
 import { useItemFeedback } from "./feedback";
 
+/**
+ * Column widths proportional to content.
+ * Each column's grow weight is the average length of its cell text (longest line per cell; the first column,
+ * usually row labels, uses its longest cell), never less than the header's longest word, clamped so no column grows more than 3x the narrowest one. Every column keeps a minimum
+ * width; when the table is wider than its container it still scrolls horizontally.
+ * (Average rather than longest: one long cell would otherwise starve every other column.)
+ */
+const COL_MIN = 96;
+const COL_RATIO_MAX = 3;
+function cellLength(value: unknown): number {
+  if (isNode(value as never)) return 8;
+  const t = text(value as never);
+  return Math.max(...t.split("\n").map((line) => line.length), 1);
+}
+function columnWeights(columns: string[], rows: readonly unknown[]): number[] {
+  const raw = columns.map((col, i) => {
+    const lengths: number[] = [];
+    for (const row of rows) {
+      const rec = asRecord(row as never);
+      const cell = Array.isArray(row) ? row[i] : rec ? rec[col] : i === 0 ? row : undefined;
+      lengths.push(cell === undefined || cell === null ? 0 : cellLength(cell));
+    }
+    const mean = lengths.length ? lengths.reduce((a, b) => a + b, 0) / lengths.length : 0;
+    // The first column usually names the row: size it by its longest cell so labels stay on one line.
+    const body = i === 0 && lengths.length ? Math.max(...lengths) : mean;
+    // Headers may wrap, so only their longest word sets a floor (a long header over short values stays narrow).
+    const headerWord = Math.max(0, ...col.split(/\s+/).map((w) => w.length));
+    return Math.max(4, headerWord, body);
+  });
+  const floor = Math.min(...raw);
+  return raw.map((w) => Math.min(w, floor * COL_RATIO_MAX));
+}
+
+/** Pixel widths from weights: proportional share of `total`, never below COL_MIN (columns under the minimum are fixed and the rest re-shared). */
+function columnWidths(weights: number[], total: number): number[] {
+  const widths = weights.map(() => 0);
+  let free = weights.map((_, i) => i);
+  let room = total;
+  for (let guard = 0; guard < weights.length + 1; guard++) {
+    const sum = free.reduce((a, i) => a + weights[i]!, 0) || 1;
+    const small = free.filter((i) => (room * weights[i]!) / sum < COL_MIN);
+    if (small.length === 0) {
+      for (const i of free) widths[i] = (room * weights[i]!) / sum;
+      break;
+    }
+    for (const i of small) widths[i] = COL_MIN;
+    room -= small.length * COL_MIN;
+    free = free.filter((i) => !small.includes(i));
+    if (free.length === 0) break;
+  }
+  return widths.map((w) => Math.floor(w));
+}
+
 export function Table({ props }: { props: Props }) {
   const { theme, compact } = useUiRuntime();
   const columns = list(props.columns).map((col) => {
@@ -41,12 +94,22 @@ export function Table({ props }: { props: Props }) {
   });
   const rows = list(props.rows);
   const feedback = useItemFeedback(`table:${propsKey(props.rows)}`, { comments: props.comments === true, editable: false });
+  const weights = columnWeights(columns, rows);
+  // Give the table the visible width so cells wrap inside it; scroll only when the minimum widths don't fit.
+  const [boxWidth, setBoxWidth] = useState(0);
+  const [scrollX, setScrollX] = useState(0);
+  const tableWidth = boxWidth ? Math.max(boxWidth, columns.length * COL_MIN) : 0;
+  const widths = tableWidth ? columnWidths(weights, tableWidth - 2) : null;
+  const overflow = tableWidth > boxWidth + 1;
+  const cellStyle = (i: number) => (widths ? { width: widths[i], paddingHorizontal: 10, paddingVertical: 8 } : { flexGrow: weights[i], flexShrink: 1, flexBasis: 0, minWidth: COL_MIN, paddingHorizontal: 10, paddingVertical: 8 });
 
   return (
     <InTableContext.Provider value={true}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+      <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={overflow || !compact} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)} onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
         <View
           style={{
+            width: tableWidth || undefined,
             borderRadius: 8,
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: theme.colors.border,
@@ -65,7 +128,7 @@ export function Table({ props }: { props: Props }) {
             {columns.map((col, idx) => (
               <View
                 key={`${col}:${idx}`}
-                style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                style={cellStyle(idx)}
               >
                 <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
                   {col}
@@ -96,7 +159,7 @@ export function Table({ props }: { props: Props }) {
                   return (
                     <View
                       key={cIdx}
-                      style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                      style={cellStyle(cIdx)}
                     >
                       {isNode(cell) ? (
                         <RenderNode node={cell} />
@@ -115,6 +178,15 @@ export function Table({ props }: { props: Props }) {
           })}
         </View>
       </ScrollView>
+      {/* Right-edge fade while more columns are hidden to the right. */}
+      {overflow && scrollX < tableWidth - boxWidth - 4 ? (
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: 24, flexDirection: "row" }}>
+          {[0.15, 0.35, 0.55, 0.75, 0.9].map((a) => (
+            <View key={a} style={{ flex: 1, backgroundColor: theme.colors.surface0, opacity: a }} />
+          ))}
+        </View>
+      ) : null}
+      </View>
     </InTableContext.Provider>
   );
 }
