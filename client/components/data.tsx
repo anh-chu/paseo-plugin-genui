@@ -75,12 +75,15 @@ export function Table({ props }: { props: Props }) {
   const rows = list(props.rows);
   const feedback = useItemFeedback(`table:${propsKey(props.rows)}`, { comments: props.comments === true, editable: false });
   const weights = columnWeights(columns, rows);
+  // Give the table the visible width so cells wrap inside it; scroll only when the minimum widths don't fit.
+  const [boxWidth, setBoxWidth] = useState(0);
 
   return (
     <InTableContext.Provider value={true}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={!compact} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)}>
         <View
           style={{
+            width: boxWidth ? Math.max(boxWidth, columns.length * COL_MIN) : undefined,
             borderRadius: 8,
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: theme.colors.border,
