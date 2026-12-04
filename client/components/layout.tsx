@@ -4,23 +4,25 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { finiteNumber, list, nodes, optionalText, text, type Props } from "../../shared/logic/values";
 import { isButtonLike, RenderNode, RenderNodes } from "../node-renderer";
 import { CardDepthContext, propsKey, usePersistedState, useUiRuntime } from "../runtime";
+import { InteractiveRow, RADIUS, isHovered, withAlpha } from "./design";
 
 export function Card({ props }: { props: Props }) {
   const { theme, compact } = useUiRuntime();
   const depth = useContext(CardDepthContext);
   const title = optionalText(props.title);
   const children = nodes(props.children);
+  const isRoot = depth === 0;
 
   return (
     <CardDepthContext.Provider value={depth + 1}>
       <View
         style={{
-          borderRadius: 12,
+          borderRadius: isRoot ? RADIUS.xl : RADIUS.lg,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: theme.colors.border,
-          backgroundColor: depth === 0 ? theme.colors.surface1 : theme.colors.surface2,
-          padding: compact ? 12 : 16,
-          gap: compact ? 10 : 12,
+          backgroundColor: isRoot ? theme.colors.surface1 : withAlpha(theme.colors.foreground, 0.03),
+          padding: isRoot ? (compact ? 14 : 18) : compact ? 11 : 13,
+          gap: isRoot ? (compact ? 11 : 14) : compact ? 8 : 10,
         }}
       >
         {title !== null && title.trim() !== "" ? (
@@ -28,14 +30,15 @@ export function Card({ props }: { props: Props }) {
             selectable
             style={{
               color: theme.colors.foreground,
-              fontSize: depth === 0 ? 15 : 13.5,
+              fontSize: isRoot ? 15 : 13.5,
               fontWeight: "600",
+              letterSpacing: isRoot ? -0.15 : 0,
             }}
           >
             {title}
           </Text>
         ) : null}
-        <View style={{ gap: compact ? 8 : 10 }}>
+        <View style={{ gap: compact ? 9 : 11 }}>
           <RenderNodes nodes={children} />
         </View>
       </View>
@@ -70,7 +73,7 @@ export function Stack({ props }: { props: Props }) {
   const { compact } = useUiRuntime();
   const children = nodes(props.children);
   return (
-    <View style={{ gap: compact ? 8 : 10 }}>
+    <View style={{ gap: compact ? 9 : 11 }}>
       <RenderNodes nodes={children} />
     </View>
   );
@@ -81,7 +84,7 @@ export function Grid({ props }: { props: Props }) {
   const children = nodes(props.children);
   const requestedCols = finiteNumber(props.columns);
   const cols = compact ? 1 : Math.max(1, Math.min(4, requestedCols ? Math.round(requestedCols) : 2));
-  const rows: typeof children[] = [];
+  const rows: (typeof children)[] = [];
   for (let i = 0; i < children.length; i += cols) {
     rows.push(children.slice(i, i + cols));
   }
@@ -113,45 +116,52 @@ export function Tabs({ props }: { props: Props }) {
   const activeChild = children[activeIdx];
 
   return (
-    <View style={{ gap: 10 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View
-          style={{
-            flexDirection: "row",
-            gap: 4,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: theme.colors.border,
-            paddingBottom: 6,
-          }}
-        >
-          {labels.map((label, index) => {
-            const active = index === activeIdx;
-            return (
-              <Pressable
-                key={`${label}:${index}`}
-                accessibilityRole="tab"
-                onPress={() => setSelected(index)}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: 6,
-                  backgroundColor: active ? theme.colors.surface2 : "transparent",
-                }}
-              >
-                <Text
-                  style={{
-                    color: active ? theme.colors.foreground : theme.colors.foregroundMuted,
-                    fontSize: 12.5,
-                    fontWeight: active ? "600" : "400",
-                  }}
+    <View style={{ gap: 12 }}>
+      <View
+        style={{
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.colors.border,
+        }}
+      >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={{ flexDirection: "row", gap: 4 }}>
+            {labels.map((label, index) => {
+              const active = index === activeIdx;
+              return (
+                <Pressable
+                  key={`${label}:${index}`}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setSelected(index)}
+                  style={(state) => ({
+                    paddingHorizontal: 10,
+                    paddingTop: 6,
+                    paddingBottom: 8,
+                    borderBottomWidth: 2,
+                    borderBottomColor: active ? theme.colors.accent : "transparent",
+                    opacity: state.pressed ? 0.75 : 1,
+                  })}
                 >
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </ScrollView>
+                  {(state) => (
+                    <Text
+                      style={{
+                        color:
+                          active || isHovered(state)
+                            ? theme.colors.foreground
+                            : theme.colors.foregroundMuted,
+                        fontSize: 13,
+                        fontWeight: active ? "600" : "500",
+                      }}
+                    >
+                      {label}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+      </View>
       {activeChild ? <RenderNode node={activeChild} /> : null}
     </View>
   );
@@ -167,41 +177,40 @@ export function Details({ props }: { props: Props }) {
   return (
     <View
       style={{
-        borderRadius: 8,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
+        backgroundColor: "transparent",
         overflow: "hidden",
       }}
     >
-      <Pressable
+      <InteractiveRow
         accessibilityRole="button"
         onPress={() => setOpen((prev) => !prev)}
         style={{
           flexDirection: "row",
           alignItems: "center",
-          justifyContent: "space-between",
           paddingHorizontal: 12,
-          paddingVertical: 9,
+          paddingVertical: 10,
           gap: 8,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500", flex: 1 }}>
-          {title}
-        </Text>
         <Icon
           name={open ? "ChevronDown" : "ChevronRight"}
           size={14}
           color={theme.colors.foregroundMuted}
         />
-      </Pressable>
+        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500", flex: 1 }}>
+          {title}
+        </Text>
+      </InteractiveRow>
       {open ? (
         <View
           style={{
             borderTopWidth: StyleSheet.hairlineWidth,
             borderTopColor: theme.colors.border,
             padding: 12,
-            gap: 8,
+            gap: 10,
           }}
         >
           <RenderNodes nodes={children} />
@@ -218,7 +227,7 @@ export function Divider() {
       style={{
         height: StyleSheet.hairlineWidth,
         backgroundColor: theme.colors.border,
-        marginVertical: 4,
+        marginVertical: 2,
       }}
     />
   );

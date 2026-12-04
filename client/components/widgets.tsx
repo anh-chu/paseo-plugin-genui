@@ -2,8 +2,6 @@ import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { hasOwnNumber } from "../../shared/logic/reply";
-import { useItemFeedback } from "./feedback";
-import { CheckBox } from "./inputs";
 import {
   decisionMessage,
   estimateTask,
@@ -35,7 +33,7 @@ import {
   ROADMAP_STATUS_LABEL,
 } from "../../shared/core/tracking";
 import { parseSteps } from "../../shared/logic/explain-logic";
-import { finiteNumber, optionalText, text, type Props } from "../../shared/logic/values";
+import { finiteNumber, optionalText, type Props, type Tone } from "../../shared/logic/values";
 import {
   countdownSeconds,
   elapsedMs,
@@ -52,6 +50,27 @@ import {
 import { InlineMarkdown, MarkdownText } from "../markdown";
 import { ErrorLine } from "../node-renderer";
 import { propsKey, usePersistedState, useUiRuntime } from "../runtime";
+import {
+  ActionButton,
+  CodeWell,
+  HighlightedCodeText,
+  InteractiveRow,
+  ListFrame,
+  MONO_FONT,
+  RADIUS,
+  SectionLabel,
+  SegmentedToggle,
+  StatusPill,
+  controlBorder,
+  hoverFill,
+  isHovered,
+  pressFill,
+  tintBorder,
+  tintSurface,
+  withAlpha,
+} from "./design";
+import { useItemFeedback } from "./feedback";
+import { CheckBox } from "./inputs";
 
 export function Timer({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
@@ -78,48 +97,40 @@ export function Timer({ props }: { props: Props }) {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: 12,
-        borderRadius: 10,
+        padding: 14,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
+        backgroundColor: withAlpha(theme.colors.foreground, 0.03),
       }}
     >
       <View style={{ gap: 2 }}>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{label}</Text>
-        <Text style={{ color: theme.colors.foreground, fontSize: 22, fontWeight: "700", fontFamily: "monospace" }}>
+        <SectionLabel>{label}</SectionLabel>
+        <Text
+          style={{
+            color: theme.colors.foreground,
+            fontSize: 24,
+            fontWeight: "700",
+            fontFamily: MONO_FONT,
+            fontVariant: ["tabular-nums"],
+          }}
+        >
           {formatClock(shownSeconds)}
         </Text>
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Pressable
+        <ActionButton
+          variant="primary"
+          size="sm"
+          icon={running ? "Pause" : "Play"}
+          label={running ? "Pause" : "Start"}
           onPress={() => {
             const t = Date.now();
             setNow(t);
             setClock((c) => (c.startedAt === null ? startClock(c, t) : pauseClock(c, t)));
           }}
-          style={{
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            borderRadius: 6,
-            backgroundColor: theme.colors.accent,
-          }}
-        >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
-            {running ? "Pause" : "Start"}
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setClock(STOPPED)}
-          style={{
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-            borderRadius: 6,
-            backgroundColor: theme.colors.surface1,
-          }}
-        >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>Reset</Text>
-        </Pressable>
+        />
+        <ActionButton variant="outline" size="sm" icon="RotateCcw" label="Reset" onPress={() => setClock(STOPPED)} />
       </View>
     </View>
   );
@@ -138,39 +149,45 @@ export function Quiz({ props }: { props: Props }) {
   const score = quizScore(questions, picks);
 
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       {questions.map((q, qIdx) => {
         const picked = picks[qIdx] ?? null;
         return (
           <View
             key={qIdx}
             style={{
-              borderRadius: 8,
+              borderRadius: RADIUS.lg,
               borderWidth: StyleSheet.hairlineWidth,
               borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-              padding: 12,
-              gap: 8,
+              backgroundColor: withAlpha(theme.colors.foreground, 0.025),
+              padding: 13,
+              gap: 9,
             }}
           >
-            <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+            <Text style={{ color: theme.colors.foreground, fontSize: 13.5, fontWeight: "600" }}>
               {qIdx + 1}. {q.q}
             </Text>
             <View style={{ gap: 6 }}>
               {q.options.map((opt, oIdx) => {
                 const isPicked = picked === oIdx;
                 const isCorrect = q.answer === oIdx;
-                const borderColor =
-                  picked === null
-                    ? theme.colors.border
-                    : isCorrect
-                      ? theme.colors.statusSuccess
-                      : isPicked
-                        ? theme.colors.statusDanger
-                        : theme.colors.border;
+                const showCorrect = picked !== null && isCorrect;
+                const showWrong = isPicked && !isCorrect;
+                const borderColor = showCorrect
+                  ? tintBorder(theme.colors.statusSuccess, 0.65)
+                  : showWrong
+                    ? tintBorder(theme.colors.statusDanger, 0.65)
+                    : controlBorder(theme);
+                const bg = showCorrect
+                  ? tintSurface(theme.colors.statusSuccess, 0.1)
+                  : showWrong
+                    ? tintSurface(theme.colors.statusDanger, 0.1)
+                    : "transparent";
                 return (
                   <Pressable
                     key={oIdx}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isPicked }}
                     onPress={() =>
                       setPicks((prev) => {
                         const copy = [...prev];
@@ -178,14 +195,21 @@ export function Quiz({ props }: { props: Props }) {
                         return copy;
                       })
                     }
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 7,
-                      borderRadius: 6,
-                      borderWidth: isPicked || (picked !== null && isCorrect) ? 1.5 : StyleSheet.hairlineWidth,
+                    style={(state) => ({
+                      paddingHorizontal: 11,
+                      paddingVertical: 8,
+                      borderRadius: RADIUS.md,
+                      borderWidth: showCorrect || showWrong ? 1.5 : 1,
                       borderColor,
-                      backgroundColor: theme.colors.surface1,
-                    }}
+                      backgroundColor:
+                        showCorrect || showWrong
+                          ? bg
+                          : state.pressed
+                            ? pressFill(theme)
+                            : isHovered(state)
+                              ? hoverFill(theme)
+                              : "transparent",
+                    })}
                   >
                     <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{opt}</Text>
                   </Pressable>
@@ -193,15 +217,16 @@ export function Quiz({ props }: { props: Props }) {
               })}
             </View>
             {picked !== null && q.why ? (
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{q.why}</Text>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17.5 }}>{q.why}</Text>
             ) : null}
           </View>
         );
       })}
       {answered > 0 ? (
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-          Score: {score} / {questions.length}
-        </Text>
+        <StatusPill
+          label={`Score: ${score} / ${questions.length}`}
+          tone={score === questions.length ? "good" : "info"}
+        />
       ) : null}
     </View>
   );
@@ -216,47 +241,60 @@ export function Flashcards({ props }: { props: Props }) {
   const card = cards[Math.min(index, cards.length - 1)]!;
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 10 }}>
       <Pressable
+        accessibilityRole="button"
         onPress={() => setFlipped((f) => !f)}
-        style={{
-          minHeight: 110,
-          borderRadius: 10,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          backgroundColor: theme.colors.surface2,
-          padding: 16,
+        style={(state) => ({
+          minHeight: 120,
+          borderRadius: RADIUS.lg,
+          borderWidth: 1,
+          borderColor: isHovered(state) ? withAlpha(theme.colors.accent, 0.5) : controlBorder(theme),
+          backgroundColor: flipped
+            ? tintSurface(theme.colors.accent, 0.06)
+            : state.pressed
+              ? pressFill(theme)
+              : isHovered(state)
+                ? hoverFill(theme)
+                : withAlpha(theme.colors.foreground, 0.025),
+          padding: 18,
           justifyContent: "center",
           alignItems: "center",
-          gap: 6,
-        }}
+          gap: 8,
+        })}
       >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-          {flipped ? "Back" : "Front"} · Card {index + 1} of {cards.length} (tap to flip)
-        </Text>
-        <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600", textAlign: "center" }}>
+        <StatusPill
+          label={`${flipped ? "Answer" : "Prompt"} · ${index + 1} / ${cards.length}`}
+          tone={flipped ? "info" : "neutral"}
+          dot={false}
+          compact
+        />
+        <Text style={{ color: theme.colors.foreground, fontSize: 14.5, fontWeight: "600", textAlign: "center" }}>
           {flipped ? card.back : card.front}
         </Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>Tap card to flip</Text>
       </Pressable>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Pressable
+        <ActionButton
+          variant="outline"
+          size="sm"
+          icon="ChevronLeft"
+          label="Previous"
           onPress={() => {
             setFlipped(false);
             setIndex((i) => (i > 0 ? i - 1 : cards.length - 1));
           }}
-          style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.surface2 }}
-        >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>Previous</Text>
-        </Pressable>
-        <Pressable
+        />
+        <ActionButton
+          variant="outline"
+          size="sm"
+          trailingIcon="ChevronRight"
+          label="Next"
           onPress={() => {
             setFlipped(false);
             setIndex((i) => (i + 1) % cards.length);
           }}
-          style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.surface2 }}
-        >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>Next</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );
@@ -272,65 +310,47 @@ export function Walkthrough({ props }: { props: Props }) {
   return (
     <View
       style={{
-        borderRadius: 10,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        padding: 12,
-        gap: 10,
+        backgroundColor: withAlpha(theme.colors.foreground, 0.025),
+        padding: 14,
+        gap: 11,
       }}
     >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 13.5, fontWeight: "600" }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600", flex: 1 }}>
           {current.title || `Step ${stepIdx + 1}`}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-          {stepIdx + 1} / {steps.length}
-        </Text>
+        <StatusPill label={`${stepIdx + 1} / ${steps.length}`} tone="info" dot={false} compact />
       </View>
       {current.body ? <MarkdownText text={current.body} theme={theme} compact={compact} /> : null}
       {current.code ? (
-        <View
-          style={{
-            borderRadius: 6,
-            backgroundColor: theme.colors.surface1,
-            padding: 10,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-          }}
-        >
-          <Text selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
-            {current.code}
-          </Text>
-        </View>
+        <CodeWell title={current.language ?? "code"} copyValue={current.code} theme={theme}>
+          <ScrollView horizontal>
+            <View style={{ padding: 11 }}>
+              <HighlightedCodeText code={current.code} theme={theme} />
+            </View>
+          </ScrollView>
+        </CodeWell>
       ) : null}
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Pressable
+      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingTop: 2 }}>
+        <ActionButton
+          variant="outline"
+          size="sm"
+          icon="ChevronLeft"
+          label="Back"
           disabled={stepIdx === 0}
           onPress={() => setStepIdx((i) => Math.max(0, i - 1))}
-          style={{
-            paddingHorizontal: 10,
-            paddingVertical: 5,
-            borderRadius: 6,
-            backgroundColor: theme.colors.surface1,
-            opacity: stepIdx === 0 ? 0.4 : 1,
-          }}
-        >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>Back</Text>
-        </Pressable>
-        <Pressable
+        />
+        <ActionButton
+          variant="primary"
+          size="sm"
+          trailingIcon="ChevronRight"
+          label="Next"
           disabled={stepIdx >= steps.length - 1}
           onPress={() => setStepIdx((i) => Math.min(steps.length - 1, i + 1))}
-          style={{
-            paddingHorizontal: 10,
-            paddingVertical: 5,
-            borderRadius: 6,
-            backgroundColor: theme.colors.accent,
-            opacity: stepIdx >= steps.length - 1 ? 0.4 : 1,
-          }}
-        >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>Next</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );
@@ -353,88 +373,123 @@ export function Plan({ props }: { props: Props }) {
   const total = planTotal(steps, checked);
 
   return (
-    <View style={{ gap: 8 }}>
-      {steps.map((step, idx) => {
-        const isOn = checked[idx] !== false;
-        const original = { title: step.title, detail: step.detail ?? "" };
-        const shown = feedback.fields(idx, original);
-        const toggle = () =>
-          setChecked((prev) => {
-            const next = [...prev];
-            next[idx] = !isOn;
-            return next;
-          });
-        return (
-          <View
-            key={idx}
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-start",
-              gap: 10,
-              padding: 10,
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-            }}
-          >
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: isOn }} onPress={toggle} style={{ paddingTop: 1 }}>
-              <CheckBox checked={isOn} />
-            </Pressable>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Pressable onPress={toggle} style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
-                  {hasOwnNumber(shown.title) ? shown.title : `${idx + 1}. ${shown.title}`}
-                </Text>
-                {step.estimate ? (
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-                    {step.estimate}
-                  </Text>
-                ) : null}
-              </Pressable>
-              {shown.detail ? (
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}><InlineMarkdown text={shown.detail} theme={theme} /></Text>
-              ) : null}
-              {step.files.length > 0 ? (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {step.files.map((f, fIdx) => (
+    <View style={{ gap: 10 }}>
+      <ListFrame>
+        {steps.map((step, idx) => {
+          const isOn = checked[idx] !== false;
+          const original = { title: step.title, detail: step.detail ?? "" };
+          const shown = feedback.fields(idx, original);
+          const toggle = () =>
+            setChecked((prev) => {
+              const next = [...prev];
+              next[idx] = !isOn;
+              return next;
+            });
+          const riskTone: Tone | null =
+            step.risk === "high" ? "bad" : step.risk === "medium" ? "warn" : step.risk === "low" ? "good" : null;
+          return (
+            <View
+              key={idx}
+              style={{
+                borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+              }}
+            >
+              <InteractiveRow
+                accessibilityRole="checkbox"
+                selected={isOn}
+                onPress={toggle}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "flex-start",
+                  gap: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                }}
+              >
+                <View style={{ paddingTop: 1 }}>
+                  <CheckBox checked={isOn} />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <Text
-                      key={fIdx}
-                      style={{ color: theme.colors.foregroundMuted, fontFamily: "monospace", fontSize: 11 }}
+                      style={{
+                        color: isOn ? theme.colors.foreground : theme.colors.foregroundMuted,
+                        fontSize: 13,
+                        fontWeight: "600",
+                        flex: 1,
+                      }}
                     >
-                      {f.line === null ? f.path : `${f.path}:${f.line}`}
+                      {hasOwnNumber(shown.title) ? shown.title : `${idx + 1}. ${shown.title}`}
                     </Text>
-                  ))}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      {riskTone && step.risk ? (
+                        <StatusPill label={`${step.risk} risk`} tone={riskTone} dot={false} compact />
+                      ) : null}
+                      {step.estimate ? (
+                        <StatusPill label={step.estimate} tone="neutral" dot={false} compact />
+                      ) : null}
+                    </View>
+                  </View>
+                  {shown.detail ? (
+                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17.5 }}>
+                      <InlineMarkdown text={shown.detail} theme={theme} />
+                    </Text>
+                  ) : null}
+                  {step.files.length > 0 ? (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 2 }}>
+                      {step.files.map((f, fIdx) => (
+                        <View
+                          key={fIdx}
+                          style={{
+                            paddingHorizontal: 6,
+                            paddingVertical: 2,
+                            borderRadius: RADIUS.xs,
+                            backgroundColor: theme.colors.surface0,
+                            borderWidth: StyleSheet.hairlineWidth,
+                            borderColor: theme.colors.border,
+                          }}
+                        >
+                          <Text style={{ color: theme.colors.foregroundMuted, fontFamily: MONO_FONT, fontSize: 11 }}>
+                            {f.line === null ? f.path : `${f.path}:${f.line}`}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              </InteractiveRow>
+              {props.comments === true || props.editable === true ? (
+                <View style={{ paddingLeft: 39, paddingRight: 12, paddingBottom: 9 }}>
+                  {feedback.controls(
+                    idx,
+                    hasOwnNumber(step.title) ? `step "${step.title}"` : `step ${idx + 1} (${step.title})`,
+                    original,
+                  )}
                 </View>
               ) : null}
-              {feedback.controls(idx, hasOwnNumber(step.title) ? `step "${step.title}"` : `step ${idx + 1} (${step.title})`, original)}
             </View>
-          </View>
-        );
-      })}
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          );
+        })}
+      </ListFrame>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-          {total.total ? `Estimated total: ${formatQuantity(total.total)}` : `${checked.filter(Boolean).length} steps selected`}
+          {total.total
+            ? `Estimated total: ${formatQuantity(total.total)}`
+            : `${checked.filter(Boolean).length} of ${steps.length} steps selected`}
         </Text>
         {answer ? (
-          <Text style={{ color: theme.colors.statusSuccess, fontSize: 12 }}>Approved</Text>
+          <StatusPill label="Approved" tone="good" icon="CircleCheck" />
         ) : (
-          <Pressable
+          <ActionButton
+            variant="primary"
+            size="md"
+            label={submitLabel}
             onPress={() => {
               const msg = planMessage(steps, checked, "");
               if (msg) void run([{ kind: "action", type: "send", text: msg }]);
             }}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 7,
-              borderRadius: 8,
-              backgroundColor: theme.colors.accent,
-            }}
-          >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
-              {submitLabel}
-            </Text>
-          </Pressable>
+          />
         )}
       </View>
     </View>
@@ -443,7 +498,10 @@ export function Plan({ props }: { props: Props }) {
 
 export function Decision({ props }: { props: Props }) {
   const { theme, run } = useUiRuntime();
-  const feedback = useItemFeedback(`decision:${propsKey(props.options)}`, { comments: props.comments === true, editable: false });
+  const feedback = useItemFeedback(`decision:${propsKey(props.options)}`, {
+    comments: props.comments === true,
+    editable: false,
+  });
   const parsed = readDecision(props.options, props.criteria);
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const { model } = parsed;
@@ -458,11 +516,9 @@ export function Decision({ props }: { props: Props }) {
   const maxW = weightMax(weights);
 
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ gap: 6 }}>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "600" }}>
-          Criteria weights
-        </Text>
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 7 }}>
+        <SectionLabel>Criteria weights</SectionLabel>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {model.criteria.map((c, cIdx) => {
             const w = weights[cIdx] ?? c.weight;
@@ -473,36 +529,48 @@ export function Decision({ props }: { props: Props }) {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 6,
-                  paddingHorizontal: 8,
-                  paddingVertical: 5,
-                  borderRadius: 6,
-                  backgroundColor: theme.colors.surface2,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderRadius: RADIUS.pill,
+                  backgroundColor: theme.colors.surface0,
                   borderWidth: StyleSheet.hairlineWidth,
                   borderColor: theme.colors.border,
                 }}
               >
-                <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{c.name}</Text>
-                <Pressable
+                <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "500" }}>{c.name}</Text>
+                <ActionButton
+                  variant="ghost"
+                  size="xs"
+                  icon="Minus"
+                  accessibilityLabel={`Decrease ${c.name}`}
                   onPress={() =>
                     setWeights((prev) =>
                       prev.map((val, i) => (i === cIdx ? nudgeWeight(val, -1, step, maxW) : val)),
                     )
                   }
+                />
+                <Text
+                  style={{
+                    color: theme.colors.accent,
+                    fontSize: 12,
+                    fontWeight: "600",
+                    fontFamily: MONO_FONT,
+                    fontVariant: ["tabular-nums"],
+                  }}
                 >
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, paddingHorizontal: 4 }}>−</Text>
-                </Pressable>
-                <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600", fontFamily: "monospace" }}>
                   {round(w, 2)}
                 </Text>
-                <Pressable
+                <ActionButton
+                  variant="ghost"
+                  size="xs"
+                  icon="Plus"
+                  accessibilityLabel={`Increase ${c.name}`}
                   onPress={() =>
                     setWeights((prev) =>
                       prev.map((val, i) => (i === cIdx ? nudgeWeight(val, 1, step, maxW) : val)),
                     )
                   }
-                >
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, paddingHorizontal: 4 }}>+</Text>
-                </Pressable>
+                />
               </View>
             );
           })}
@@ -517,55 +585,56 @@ export function Decision({ props }: { props: Props }) {
             <View
               key={entry.index}
               style={{
-                borderRadius: 8,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surface2,
-                padding: 10,
-                gap: 6,
+                borderRadius: RADIUS.lg,
+                borderWidth: isLeader ? 1 : StyleSheet.hairlineWidth,
+                borderColor: isLeader ? tintBorder(theme.colors.accent, 0.45) : theme.colors.border,
+                backgroundColor: isLeader
+                  ? tintSurface(theme.colors.accent, 0.06)
+                  : withAlpha(theme.colors.foreground, 0.025),
+                padding: 12,
+                gap: 7,
               }}
             >
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ color: theme.colors.foreground, fontSize: 13.5, fontWeight: "600" }}>
-                  {opt.name}
-                </Text>
-                <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: isLeader ? "700" : "500" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1 }}>
+                  <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>
+                    {opt.name}
+                  </Text>
+                  {isLeader ? <StatusPill label="Top pick" tone="info" dot={false} compact /> : null}
+                </View>
+                <Text
+                  style={{
+                    color: isLeader ? theme.colors.accent : theme.colors.foreground,
+                    fontSize: 13,
+                    fontFamily: MONO_FONT,
+                    fontWeight: isLeader ? "700" : "500",
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
                   {round(entry.total, 2)} / {model.scale}
                 </Text>
               </View>
               {opt.pros.length > 0 ? (
-                <Text style={{ color: theme.colors.statusSuccess, fontSize: 12 }}>
+                <Text style={{ color: theme.colors.statusSuccess, fontSize: 12, lineHeight: 17 }}>
                   + {opt.pros.join(" · ")}
                 </Text>
               ) : null}
               {opt.cons.length > 0 ? (
-                <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>
+                <Text style={{ color: theme.colors.statusWarning, fontSize: 12, lineHeight: 17 }}>
                   − {opt.cons.join(" · ")}
                 </Text>
               ) : null}
-              <Pressable
-                onPress={() => {
-                  const msg = decisionMessage(model, entry.index, weights);
-                  void run([{ kind: "action", type: "send", text: msg }]);
-                }}
-                style={{
-                  alignSelf: "flex-start",
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: 6,
-                  backgroundColor: isLeader ? theme.colors.accent : theme.colors.surface1,
-                }}
-              >
-                <Text
-                  style={{
-                    color: isLeader ? theme.colors.accentForeground : theme.colors.foreground,
-                    fontSize: 12,
-                    fontWeight: "600",
+              <View style={{ paddingTop: 2 }}>
+                <ActionButton
+                  variant={isLeader ? "primary" : "outline"}
+                  size="sm"
+                  label={`Go with ${opt.name}`}
+                  onPress={() => {
+                    const msg = decisionMessage(model, entry.index, weights);
+                    void run([{ kind: "action", type: "send", text: msg }]);
                   }}
-                >
-                  Go with {opt.name}
-                </Text>
-              </Pressable>
+                />
+              </View>
               {feedback.controls(entry.index, `option "${opt.name}"`, {})}
             </View>
           );
@@ -576,66 +645,70 @@ export function Decision({ props }: { props: Props }) {
 }
 
 export function Estimate({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, compact } = useUiRuntime();
   const { tasks, error } = readEstimate(props.tasks);
   if (error) return <ErrorLine message={error} />;
   const unit = estimateUnit(props.unit);
   const estimates = tasks.map(estimateTask);
   const totals = estimateTotals(estimates);
 
+  const statTile = (label: string, value: string, color: string) => (
+    <View
+      style={{
+        flex: 1,
+        minWidth: compact ? 92 : 110,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: RADIUS.lg,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: withAlpha(theme.colors.border, 0.8),
+        backgroundColor: withAlpha(theme.colors.foreground, 0.03),
+        gap: 2,
+      }}
+    >
+      <SectionLabel>{label}</SectionLabel>
+      <Text style={{ color, fontSize: 17, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{value}</Text>
+    </View>
+  );
+
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>P50 (Expected)</Text>
-          <Text style={{ color: theme.colors.foreground, fontSize: 16, fontWeight: "700" }}>
-            {formatWithUnit(totals.p50, unit)}
-          </Text>
-        </View>
-        <View style={{ flex: 1, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>P80</Text>
-          <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: "700" }}>
-            {formatWithUnit(totals.p80, unit)}
-          </Text>
-        </View>
-        <View style={{ flex: 1, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>P90 (Safe)</Text>
-          <Text style={{ color: theme.colors.statusWarning, fontSize: 16, fontWeight: "700" }}>
-            {formatWithUnit(totals.p90, unit)}
-          </Text>
-        </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {statTile("P50 Expected", formatWithUnit(totals.p50, unit), theme.colors.foreground)}
+        {statTile("P80", formatWithUnit(totals.p80, unit), theme.colors.accent)}
+        {statTile("P90 Safe", formatWithUnit(totals.p90, unit), theme.colors.statusWarning)}
       </View>
-      <View
-        style={{
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          overflow: "hidden",
-        }}
-      >
+      <ListFrame>
         {estimates.map((est, idx) => (
           <View
             key={idx}
             style={{
-              flexDirection: "row",
+              flexDirection: compact ? "column" : "row",
               justifyContent: "space-between",
-              paddingHorizontal: 10,
-              paddingVertical: 8,
+              alignItems: compact ? "flex-start" : "center",
+              gap: compact ? 3 : 10,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
               borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
               borderTopColor: theme.colors.border,
             }}
           >
-            <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
+            <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: compact ? "500" : "400", flex: compact ? undefined : 1 }}>
               {est.task.title}
             </Text>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
-              {est.error
-                ? est.error
-                : `${est.task.low} / ${round(est.likely, 1)} / ${est.task.high} ${unit}`}
+            <Text
+              style={{
+                color: theme.colors.foregroundMuted,
+                fontSize: 12,
+                fontFamily: MONO_FONT,
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {est.error ? est.error : `${est.task.low} / ${round(est.likely, 1)} / ${est.task.high} ${unit}`}
             </Text>
           </View>
         ))}
-      </View>
+      </ListFrame>
     </View>
   );
 }
@@ -643,73 +716,108 @@ export function Estimate({ props }: { props: Props }) {
 export function Board({ props }: { props: Props }) {
   const { theme, compact } = useUiRuntime();
   const parsed = readBoard(props.items, props.columns);
+  const [activeColIdx, setActiveColIdx] = useState(0);
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const board = parsed.value;
 
+  const renderColumnCard = (card: (typeof board.columns)[number]["cards"][number]) => (
+    <View
+      key={card.id}
+      style={{
+        borderRadius: RADIUS.md,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface1,
+        padding: 10,
+        gap: 5,
+      }}
+    >
+      {card.key || card.priority ? (
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+          {card.key ? (
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: MONO_FONT }}>
+              {card.key}
+            </Text>
+          ) : (
+            <View />
+          )}
+          {card.priority ? <StatusPill label={card.priority} tone="info" dot={false} compact /> : null}
+        </View>
+      ) : null}
+      {card.url ? (
+        <ExternalLink href={card.url}>
+          <Text style={{ color: theme.colors.accent, fontSize: 12.5, fontWeight: "500" }}>{card.title}</Text>
+        </ExternalLink>
+      ) : (
+        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
+          {card.title}
+        </Text>
+      )}
+      {card.owners.length > 0 ? (
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{card.owners.join(", ")}</Text>
+      ) : null}
+    </View>
+  );
+
+  // On compact/mobile, show one full-width column at a time with a pill tab strip instead of sideways kanban scroll.
+  if (compact && board.columns.length > 1) {
+    const safeIdx = Math.min(Math.max(0, activeColIdx), board.columns.length - 1);
+    const activeCol = board.columns[safeIdx]!;
+    return (
+      <View style={{ gap: 9 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <SegmentedToggle
+            value={String(safeIdx)}
+            options={board.columns.map((col, idx) => ({
+              value: String(idx),
+              label: `${col.label} (${col.cards.length})`,
+            }))}
+            onChange={(val) => setActiveColIdx(Number(val))}
+          />
+        </ScrollView>
+        <View
+          style={{
+            borderRadius: RADIUS.lg,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface0,
+            padding: 9,
+            gap: 7,
+          }}
+        >
+          {activeCol.cards.length > 0 ? (
+            activeCol.cards.map(renderColumnCard)
+          ) : (
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, padding: 6 }}>
+              No items in {activeCol.label}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={true}>
       <View style={{ flexDirection: "row", gap: 10 }}>
         {board.columns.map((col) => (
           <View
             key={col.status}
             style={{
-              width: 230,
-              borderRadius: 8,
+              width: 236,
+              borderRadius: RADIUS.lg,
               borderWidth: StyleSheet.hairlineWidth,
               borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-              padding: 8,
-              gap: 6,
+              backgroundColor: theme.colors.surface0,
+              padding: 9,
+              gap: 7,
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
-                {col.label}
-              </Text>
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-                {col.cards.length}
-              </Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 2 }}>
+              <SectionLabel>{col.label}</SectionLabel>
+              <StatusPill label={String(col.cards.length)} tone="neutral" dot={false} compact />
             </View>
-            {col.cards.map((card) => (
-              <View
-                key={card.id}
-                style={{
-                  borderRadius: 6,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: theme.colors.border,
-                  backgroundColor: theme.colors.surface1,
-                  padding: 8,
-                  gap: 4,
-                }}
-              >
-                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 6 }}>
-                  {card.key ? (
-                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
-                      {card.key}
-                    </Text>
-                  ) : null}
-                  {card.priority ? (
-                    <Text style={{ color: theme.colors.accent, fontSize: 10.5 }}>{card.priority}</Text>
-                  ) : null}
-                </View>
-                {card.url ? (
-                  <ExternalLink href={card.url}>
-                    <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
-                      {card.title}
-                    </Text>
-                  </ExternalLink>
-                ) : (
-                  <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
-                    {card.title}
-                  </Text>
-                )}
-                {card.owners.length > 0 ? (
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-                    {card.owners.join(", ")}
-                  </Text>
-                ) : null}
-              </View>
-            ))}
+            {col.cards.map(renderColumnCard)}
           </View>
         ))}
       </View>
@@ -725,28 +833,30 @@ export function Roadmap({ props }: { props: Props }) {
   const roadmap = parsed.value;
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 10 }}>
       {roadmap.lanes.map((lane, lIdx) => (
         <View
           key={lIdx}
           style={{
-            borderRadius: 8,
+            borderRadius: RADIUS.lg,
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface2,
-            padding: 10,
-            gap: 8,
+            backgroundColor: withAlpha(theme.colors.foreground, 0.025),
+            padding: 12,
+            gap: 10,
           }}
         >
-          {lane.name ? (
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "600" }}>
-              {lane.name}
-            </Text>
-          ) : null}
+          {lane.name ? <SectionLabel>{lane.name}</SectionLabel> : null}
           {lane.items.map((item) => {
             const leftPct = Math.max(0, Math.min(95, axisShare(item.start, roadmap) * 100));
             const rightPct = Math.max(leftPct + 3, Math.min(100, axisShare(item.end + 1, roadmap) * 100));
             const widthPct = Math.max(3, rightPct - leftPct);
+            const itemTone: Tone =
+              item.status === "done"
+                ? "good"
+                : item.status === "blocked" || item.status === "at-risk"
+                  ? "warn"
+                  : "info";
             const barColor =
               item.status === "done"
                 ? theme.colors.statusSuccess
@@ -754,22 +864,25 @@ export function Roadmap({ props }: { props: Props }) {
                   ? theme.colors.statusWarning
                   : theme.colors.accent;
             return (
-              <View key={item.index} style={{ gap: 4 }}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                  <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
+              <View key={item.index} style={{ gap: 5 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500", flex: 1 }}>
                     {item.title}
                   </Text>
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-                    {formatRange(item.start, item.end, today)} · {ROADMAP_STATUS_LABEL[item.status]}
-                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: MONO_FONT }}>
+                      {formatRange(item.start, item.end, today)}
+                    </Text>
+                    <StatusPill label={ROADMAP_STATUS_LABEL[item.status]} tone={itemTone} dot={false} compact />
+                  </View>
                 </View>
-                <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surface1 }}>
+                <View style={{ height: 7, borderRadius: RADIUS.pill, backgroundColor: theme.colors.surface0, overflow: "hidden" }}>
                   <View
                     style={{
                       marginLeft: `${leftPct}%`,
                       width: `${widthPct}%`,
                       height: "100%",
-                      borderRadius: 4,
+                      borderRadius: RADIUS.pill,
                       backgroundColor: barColor,
                     }}
                   />
@@ -791,50 +904,39 @@ export function Status({ props }: { props: Props }) {
   const report = parsed.value;
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        overflow: "hidden",
-      }}
-    >
+    <ListFrame>
       {report.items.map((item, idx) => {
-        const color =
+        const itemTone: Tone =
           item.status === "on-track" || item.status === "done"
-            ? theme.colors.statusSuccess
+            ? "good"
             : item.status === "at-risk"
-              ? theme.colors.statusWarning
+              ? "warn"
               : item.status === "off-track" || item.status === "blocked"
-                ? theme.colors.statusDanger
-                : theme.colors.foregroundMuted;
+                ? "bad"
+                : "neutral";
+        const statusLabel = `${item.status ? HEALTH_LABEL[item.status] : item.given ?? "Unknown"}${
+          item.progress !== null ? ` · ${Math.round(item.progress)}%` : ""
+        }`;
         return (
           <View
             key={item.index}
             style={{
               paddingHorizontal: 12,
-              paddingVertical: 9,
+              paddingVertical: 10,
               borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
               borderTopColor: theme.colors.border,
-              gap: 3,
+              gap: 4,
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
                 {item.name}
               </Text>
-              <Text style={{ color, fontSize: 11.5, fontWeight: "600" }}>
-                {item.status ? HEALTH_LABEL[item.status] : item.given ?? "Unknown"}
-                {item.progress !== null ? ` (${Math.round(item.progress)}%)` : ""}
-              </Text>
+              <StatusPill label={statusLabel} tone={itemTone} compact />
             </View>
             {item.note || item.owner || item.due !== null ? (
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-                {[
-                  item.owner,
-                  item.due !== null ? `Due ${formatDay(item.due, today)}` : null,
-                  item.note,
-                ]
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+                {[item.owner, item.due !== null ? `Due ${formatDay(item.due, today)}` : null, item.note]
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
@@ -842,6 +944,6 @@ export function Status({ props }: { props: Props }) {
           </View>
         );
       })}
-    </View>
+    </ListFrame>
   );
 }
