@@ -1,7 +1,7 @@
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { acceptanceVerdict, checkLabel, readAcceptance, verdictLine } from "../../shared/core/acceptance";
 import { readCompare } from "../../shared/core/compare";
 import {
@@ -21,12 +21,22 @@ import {
 } from "../../shared/core/project";
 import { chainSummary, mismatchText, readProvenance } from "../../shared/core/provenance";
 import { analyse, countsText as werCountsText, formatWer, readTracks } from "../../shared/core/transcript";
-import { optionalText, type Props } from "../../shared/logic/values";
+import { optionalText, type Props, type Tone } from "../../shared/logic/values";
 import { useProjectRpc } from "../loaders";
 import { ErrorLine } from "../node-renderer";
 import { useUiRuntime } from "../runtime";
 import { LoadedImageView } from "./content";
 import { Diff } from "./data";
+import {
+  ActionButton,
+  InlineNotice,
+  InteractiveRow,
+  ListFrame,
+  MONO_FONT,
+  RADIUS,
+  StatusPill,
+  withAlpha,
+} from "./design";
 
 const CHANGES_ROWS = 50;
 
@@ -65,7 +75,7 @@ export function Changes({ props }: { props: Props }) {
   if (!parsedPaths.ok) return <ErrorLine message={parsedPaths.error} />;
   if (state === null) {
     return (
-      <View style={{ padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+      <View style={{ padding: 12, borderRadius: RADIUS.lg, backgroundColor: withAlpha(theme.colors.foreground, 0.03) }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>Reading changes…</Text>
       </View>
     );
@@ -78,21 +88,16 @@ export function Changes({ props }: { props: Props }) {
   const hiddenFiles = state.files.length - shownFiles.length;
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
-    >
+    <ListFrame>
       <View
         style={{
           flexDirection: "row",
           justifyContent: "space-between",
-          paddingHorizontal: 10,
-          paddingVertical: 8,
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 9,
+          backgroundColor: withAlpha(theme.colors.surface2, 0.7),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.border,
         }}
@@ -100,10 +105,17 @@ export function Changes({ props }: { props: Props }) {
         <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
           {scopeLabel(state.scope)}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
+        <Text
+          style={{
+            color: theme.colors.foregroundMuted,
+            fontSize: 12,
+            fontFamily: MONO_FONT,
+            fontVariant: ["tabular-nums"],
+          }}
+        >
           {totals.files} files ·{" "}
-          <Text style={{ color: theme.colors.statusSuccess }}>+{totals.additions}</Text>{" "}
-          <Text style={{ color: theme.colors.statusDanger }}>−{totals.deletions}</Text>
+          <Text style={{ color: theme.colors.statusSuccess, fontWeight: "600" }}>+{totals.additions}</Text>{" "}
+          <Text style={{ color: theme.colors.statusDanger, fontWeight: "600" }}>−{totals.deletions}</Text>
         </Text>
       </View>
       {shownFiles.map((file, idx) => {
@@ -117,25 +129,43 @@ export function Changes({ props }: { props: Props }) {
               borderTopColor: theme.colors.border,
             }}
           >
-            <Pressable
+            <InteractiveRow
               onPress={() => setExpandedFile(isOpen ? null : file.path)}
               style={{
                 flexDirection: "row",
                 justifyContent: "space-between",
-                paddingHorizontal: 10,
-                paddingVertical: 7,
+                alignItems: "center",
+                gap: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
               }}
             >
-              <Text style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12, flex: 1 }}>
-                {file.path}
-              </Text>
-              <Text style={{ color: theme.colors.foregroundMuted, fontFamily: "monospace", fontSize: 12 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                {patch ? (
+                  <Icon
+                    name={isOpen ? "ChevronDown" : "ChevronRight"}
+                    size={13}
+                    color={theme.colors.foregroundMuted}
+                  />
+                ) : null}
+                <Text style={{ color: theme.colors.foreground, fontFamily: MONO_FONT, fontSize: 12, flex: 1 }}>
+                  {file.path}
+                </Text>
+              </View>
+              <Text
+                style={{
+                  color: theme.colors.foregroundMuted,
+                  fontFamily: MONO_FONT,
+                  fontSize: 12,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
                 <Text style={{ color: theme.colors.statusSuccess }}>+{file.additions}</Text>{" "}
                 <Text style={{ color: theme.colors.statusDanger }}>−{file.deletions}</Text>
               </Text>
-            </Pressable>
+            </InteractiveRow>
             {isOpen && patch ? (
-              <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
+              <View style={{ paddingHorizontal: 10, paddingBottom: 10 }}>
                 <Diff props={{ patch }} />
               </View>
             ) : null}
@@ -143,26 +173,28 @@ export function Changes({ props }: { props: Props }) {
         );
       })}
       {hiddenFiles > 0 ? (
-        <Pressable
-          onPress={() => setExpandedFor(requestKey)}
+        <View
           style={{
             paddingHorizontal: 10,
-            paddingVertical: 8,
+            paddingVertical: 7,
             borderTopWidth: StyleSheet.hairlineWidth,
             borderTopColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-            Show {hiddenFiles} more file{hiddenFiles === 1 ? "" : "s"}
-          </Text>
-        </Pressable>
+          <ActionButton
+            variant="ghost"
+            size="xs"
+            label={`Show ${hiddenFiles} more file${hiddenFiles === 1 ? "" : "s"}`}
+            onPress={() => setExpandedFor(requestKey)}
+          />
+        </View>
       ) : null}
-    </View>
+    </ListFrame>
   );
 }
 
 export function Commits({ props }: { props: Props }) {
-  const { theme, agentId, blockKey } = useUiRuntime();
+  const { theme, compact, agentId, blockKey } = useUiRuntime();
   const projectRpc = useProjectRpc();
   const limitParsed = parseCommitLimit(props.limit);
   const [state, setState] = useState<CommitsResult | null>(null);
@@ -183,7 +215,7 @@ export function Commits({ props }: { props: Props }) {
   if (!limitParsed.ok) return <ErrorLine message={limitParsed.error} />;
   if (state === null) {
     return (
-      <View style={{ padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+      <View style={{ padding: 12, borderRadius: RADIUS.lg, backgroundColor: withAlpha(theme.colors.foreground, 0.03) }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>Reading commits…</Text>
       </View>
     );
@@ -193,56 +225,88 @@ export function Commits({ props }: { props: Props }) {
   const commits = limitParsed.value ? state.commits.slice(0, limitParsed.value) : state.commits;
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
-    >
+    <ListFrame>
       <View
         style={{
           flexDirection: "row",
           justifyContent: "space-between",
-          paddingHorizontal: 10,
-          paddingVertical: 8,
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 9,
+          backgroundColor: withAlpha(theme.colors.surface2, 0.7),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.border,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
+        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600", fontFamily: MONO_FONT }}>
           {state.branch ?? "HEAD"} vs {state.base}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-          {commits.length} commit{commits.length === 1 ? "" : "s"}
-        </Text>
+        <StatusPill
+          label={`${commits.length} commit${commits.length === 1 ? "" : "s"}`}
+          tone="neutral"
+          dot={false}
+          compact
+        />
       </View>
       {commits.map((c, idx) => (
         <View
           key={c.sha}
           style={{
-            flexDirection: "row",
+            flexDirection: compact ? "column" : "row",
             justifyContent: "space-between",
-            alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 10,
-            paddingVertical: 7,
+            alignItems: compact ? "flex-start" : "center",
+            gap: compact ? 4 : 10,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
             borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
             borderTopColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.accent, fontFamily: "monospace", fontSize: 12 }}>
-            {c.shortSha}
-          </Text>
-          <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
-            {c.subject}
-          </Text>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{c.author}</Text>
+          {compact ? (
+            <>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
+                {c.subject}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View
+                  style={{
+                    paddingHorizontal: 6,
+                    paddingVertical: 1.5,
+                    borderRadius: RADIUS.xs,
+                    backgroundColor: theme.colors.surface0,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: theme.colors.border,
+                  }}
+                >
+                  <Text style={{ color: theme.colors.accent, fontFamily: MONO_FONT, fontSize: 11 }}>{c.shortSha}</Text>
+                </View>
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{c.author}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View
+                style={{
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: RADIUS.xs,
+                  backgroundColor: theme.colors.surface0,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: theme.colors.border,
+                }}
+              >
+                <Text style={{ color: theme.colors.accent, fontFamily: MONO_FONT, fontSize: 11.5 }}>{c.shortSha}</Text>
+              </View>
+              <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
+                {c.subject}
+              </Text>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{c.author}</Text>
+            </>
+          )}
         </View>
       ))}
-    </View>
+    </ListFrame>
   );
 }
 
@@ -263,7 +327,7 @@ export function PullRequest() {
 
   if (state === null) {
     return (
-      <View style={{ padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+      <View style={{ padding: 12, borderRadius: RADIUS.lg, backgroundColor: withAlpha(theme.colors.foreground, 0.03) }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>Reading pull request…</Text>
       </View>
     );
@@ -271,39 +335,51 @@ export function PullRequest() {
   if (!state.ok) return <ErrorLine message={state.message} />;
   if (!state.pullRequest) {
     return (
-      <View style={{ padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+      <InlineNotice tone="neutral" icon="GitPullRequest">
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>
           No open pull request for {state.branch ?? "this branch"}
         </Text>
-      </View>
+      </InlineNotice>
     );
   }
 
   const pr = state.pullRequest;
+  const prTone: Tone =
+    pr.state.toLowerCase() === "open"
+      ? "good"
+      : pr.state.toLowerCase() === "closed"
+        ? "bad"
+        : "info";
+
   return (
     <View
       style={{
-        borderRadius: 8,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        padding: 12,
-        gap: 6,
+        backgroundColor: withAlpha(theme.colors.foreground, 0.025),
+        padding: 13,
+        gap: 7,
       }}
     >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <ExternalLink href={pr.url}>
-          <Text style={{ color: theme.colors.accent, fontSize: 13.5, fontWeight: "600" }}>
-            #{pr.number} {pr.title}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+            <Icon name="GitPullRequest" size={14} color={theme.colors.accent} />
+            <Text style={{ color: theme.colors.accent, fontSize: 13.5, fontWeight: "600" }}>
+              #{pr.number} {pr.title}
+            </Text>
+          </View>
         </ExternalLink>
-        <Text style={{ color: theme.colors.statusSuccess, fontSize: 11.5, fontWeight: "600" }}>
-          {pr.state}
-        </Text>
+        <StatusPill label={pr.state} tone={prTone} compact />
       </View>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-        {pr.headRef} → {pr.baseRef} · Checks: {checkCounts(pr.checks)} · Review: {pr.review.state}
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: MONO_FONT }}>
+        {pr.headRef} → {pr.baseRef}
       </Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <StatusPill label={`Checks: ${checkCounts(pr.checks)}`} tone="neutral" dot={false} compact />
+        <StatusPill label={`Review: ${pr.review.state}`} tone="neutral" dot={false} compact />
+      </View>
     </View>
   );
 }
@@ -333,7 +409,7 @@ export function Threads({ props }: { props: Props }) {
   if (!parsedIds.ok) return <ErrorLine message={parsedIds.error} />;
   if (state === null) {
     return (
-      <View style={{ padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+      <View style={{ padding: 12, borderRadius: RADIUS.lg, backgroundColor: withAlpha(theme.colors.foreground, 0.03) }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>Reading threads…</Text>
       </View>
     );
@@ -341,39 +417,38 @@ export function Threads({ props }: { props: Props }) {
   if (!state.ok) return <ErrorLine message={state.message} />;
 
   return (
-    <View style={{ gap: 6 }}>
-      {state.threads.map((t) =>
+    <ListFrame>
+      {state.threads.map((t, idx) =>
         t.found ? (
           <View
             key={t.id}
             style={{
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-              padding: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
               gap: 4,
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
                 {t.title}
               </Text>
-              <Text style={{ color: theme.colors.accent, fontSize: 11.5 }}>
-                {threadStatusLabel(t)}
-              </Text>
+              <StatusPill label={threadStatusLabel(t)} tone="info" compact />
             </View>
             {t.lastMessage ? (
-              <Text numberOfLines={2} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+              <Text numberOfLines={2} style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
                 {t.lastMessage.text}
               </Text>
             ) : null}
           </View>
         ) : (
-          <ErrorLine key={t.id} message={`Thread ${t.id} not found`} />
+          <View key={t.id} style={{ padding: 8 }}>
+            <ErrorLine message={`Thread ${t.id} not found`} />
+          </View>
         ),
       )}
-    </View>
+    </ListFrame>
   );
 }
 
@@ -394,7 +469,7 @@ export function Environments() {
 
   if (state === null) {
     return (
-      <View style={{ padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+      <View style={{ padding: 12, borderRadius: RADIUS.lg, backgroundColor: withAlpha(theme.colors.foreground, 0.03) }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>Reading environments…</Text>
       </View>
     );
@@ -402,35 +477,36 @@ export function Environments() {
   if (!state.ok) return <ErrorLine message={state.message} />;
 
   return (
-    <View style={{ gap: 6 }}>
-      {state.environments.map((env) => (
+    <ListFrame>
+      {state.environments.map((env, idx) => (
         <View
           key={env.id}
           style={{
-            borderRadius: 8,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface2,
-            padding: 10,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+            borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+            borderTopColor: theme.colors.border,
             gap: 4,
           }}
         >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
               {env.name ?? env.id} {env.branch ? `(${env.branch})` : ""}
             </Text>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-              {env.kind} · {env.threadCounts.live} active
-            </Text>
+            <StatusPill
+              label={`${env.kind} · ${env.threadCounts.live} active`}
+              tone={env.threadCounts.live > 0 ? "good" : "neutral"}
+              compact
+            />
           </View>
           {env.path ? (
-            <Text style={{ color: theme.colors.foregroundMuted, fontFamily: "monospace", fontSize: 11.5 }}>
+            <Text style={{ color: theme.colors.foregroundMuted, fontFamily: MONO_FONT, fontSize: 11.5 }}>
               {env.path}
             </Text>
           ) : null}
         </View>
       ))}
-    </View>
+    </ListFrame>
   );
 }
 
@@ -443,65 +519,56 @@ export function Acceptance({ props }: { props: Props }) {
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const { report } = parsed;
   const verdict = acceptanceVerdict(report);
+  const verdictTone: Tone = verdict.tone;
 
   return (
-    <View style={{ gap: 8 }}>
-      <View
-        style={{
-          padding: 10,
-          borderRadius: 8,
-          backgroundColor: theme.colors.surface2,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-        }}
+    <View style={{ gap: 10 }}>
+      <InlineNotice
+        tone={verdictTone}
+        icon={verdictTone === "good" ? "CircleCheck" : verdictTone === "bad" ? "CircleX" : "AlertTriangle"}
       >
         <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
           {verdictLine(verdict)}
         </Text>
-      </View>
-      <View
-        style={{
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          overflow: "hidden",
-        }}
-      >
+      </InlineNotice>
+      <ListFrame>
         {report.criteria.map((crit, idx) => (
           <View
             key={idx}
             style={{
-              paddingHorizontal: 10,
-              paddingVertical: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
               borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
               borderTopColor: theme.colors.border,
-              gap: 4,
+              gap: 6,
             }}
           >
             <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
               {crit.name}
             </Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {(crit.cells ?? [crit.own]).map((chk, cIdx) => {
-                const color =
+                const chkTone: Tone =
                   chk.status === "passed"
-                    ? theme.colors.statusSuccess
+                    ? "good"
                     : chk.status === "failed"
-                      ? theme.colors.statusDanger
+                      ? "bad"
                       : chk.status === "claimed" || chk.status === "blocked"
-                        ? theme.colors.statusWarning
-                        : theme.colors.foregroundMuted;
+                        ? "warn"
+                        : "neutral";
                 return (
-                  <Text key={cIdx} style={{ color, fontSize: 11.5 }}>
-                    {report.columns[cIdx] ? `${report.columns[cIdx]}: ` : ""}
-                    {checkLabel(chk)}
-                  </Text>
+                  <StatusPill
+                    key={cIdx}
+                    label={`${report.columns[cIdx] ? `${report.columns[cIdx]}: ` : ""}${checkLabel(chk)}`}
+                    tone={chkTone}
+                    compact
+                  />
                 );
               })}
             </View>
           </View>
         ))}
-      </View>
+      </ListFrame>
     </View>
   );
 }
@@ -519,17 +586,15 @@ export function Compare({ props }: { props: Props }) {
           key={idx}
           style={{
             flex: 1,
-            borderRadius: 8,
+            borderRadius: RADIUS.lg,
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface2,
-            padding: 8,
-            gap: 4,
+            backgroundColor: withAlpha(theme.colors.foreground, 0.025),
+            padding: 9,
+            gap: 6,
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>
-            {img.label}
-          </Text>
+          <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>{img.label}</Text>
           <LoadedImageView src={img.src} alt={img.label} height={180} />
         </View>
       ))}
@@ -545,64 +610,55 @@ export function Transcript({ props }: { props: Props }) {
   const analysis = useMemo(() => analyse(parsed.tracks), [parsed.tracks]);
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 10 }}>
       {audioPath && loadAudio && playAudio ? (
-        <Pressable
+        <ActionButton
+          variant="primary"
+          size="sm"
+          icon="Play"
+          label="Play recording"
           onPress={() => {
             void loadAudio(audioPath).then((res) => {
               if (res.ok) void playAudio(res.url);
             });
           }}
-          style={{
-            alignSelf: "flex-start",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            paddingHorizontal: 10,
-            paddingVertical: 5,
-            borderRadius: 6,
-            backgroundColor: theme.colors.accent,
-          }}
-        >
-          <Icon name="Play" size={12} color={theme.colors.accentForeground} />
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>
-            Play recording
-          </Text>
-        </Pressable>
+        />
       ) : null}
-      {parsed.tracks.map((track, idx) => {
-        const comp = idx > 0 && analysis ? analysis.comparisons[idx - 1] : null;
-        return (
-          <View
-            key={idx}
-            style={{
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-              padding: 10,
-              gap: 4,
-            }}
-          >
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
-                {track.name}
-              </Text>
-              {comp ? (
-                <Text style={{ color: theme.colors.accent, fontSize: 11.5 }}>
-                  {comp.wer !== null ? `WER ${formatWer(comp.wer)} · ` : ""}
-                  {werCountsText(comp.counts)}
+      <ListFrame>
+        {parsed.tracks.map((track, idx) => {
+          const comp = idx > 0 && analysis ? analysis.comparisons[idx - 1] : null;
+          return (
+            <View
+              key={idx}
+              style={{
+                padding: 12,
+                borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+                gap: 6,
+              }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
+                  {track.name}
                 </Text>
-              ) : (
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>Reference</Text>
-              )}
+                {comp ? (
+                  <StatusPill
+                    label={`${comp.wer !== null ? `WER ${formatWer(comp.wer)} · ` : ""}${werCountsText(comp.counts)}`}
+                    tone="info"
+                    dot={false}
+                    compact
+                  />
+                ) : (
+                  <StatusPill label="Reference" tone="neutral" dot={false} compact />
+                )}
+              </View>
+              <Text selectable style={{ color: theme.colors.foreground, fontSize: 13, lineHeight: 20 }}>
+                {track.words.map((w) => w.text).join(" ")}
+              </Text>
             </View>
-            <Text selectable style={{ color: theme.colors.foreground, fontSize: 12.5, lineHeight: 19 }}>
-              {track.words.map((w) => w.text).join(" ")}
-            </Text>
-          </View>
-        );
-      })}
+          );
+        })}
+      </ListFrame>
     </View>
   );
 }
@@ -617,52 +673,75 @@ export function Provenance({ props }: { props: Props }) {
   const { provenance } = parsed;
 
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
+    <View style={{ gap: 10 }}>
+      <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
         {chainSummary(provenance)}
       </Text>
       {provenance.mismatches.map((m, idx) => (
-        <View
-          key={idx}
-          style={{
-            padding: 8,
-            borderRadius: 6,
-            backgroundColor: theme.colors.surface2,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.statusDanger,
-          }}
-        >
+        <InlineNotice key={idx} tone="bad" icon="AlertTriangle">
           <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>
             {mismatchText(provenance.stages, m)}
           </Text>
-        </View>
+        </InlineNotice>
       ))}
-      <View style={{ gap: 6 }}>
-        {provenance.stages.map((stage, idx) => (
-          <View
-            key={idx}
-            style={{
-              padding: 10,
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-              gap: 4,
-            }}
-          >
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
-                {idx + 1}. {stage.name}
-              </Text>
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{stage.status}</Text>
+      <View>
+        {provenance.stages.map((stage, idx) => {
+          const isLast = idx === provenance.stages.length - 1;
+          const stageTone: Tone =
+            stage.status === "done"
+              ? "good"
+              : stage.status === "failed"
+                ? "bad"
+                : stage.status === "running"
+                  ? "info"
+                  : "neutral";
+          return (
+            <View key={idx} style={{ flexDirection: "row", alignItems: "stretch", gap: 10 }}>
+              <View style={{ width: 22, alignItems: "center" }}>
+                <View
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    borderWidth: 1.5,
+                    borderColor: theme.colors.border,
+                    backgroundColor: theme.colors.surface0,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontWeight: "600" }}>
+                    {idx + 1}
+                  </Text>
+                </View>
+                {!isLast ? (
+                  <View
+                    style={{
+                      width: 1.5,
+                      flex: 1,
+                      minHeight: 12,
+                      backgroundColor: theme.colors.border,
+                      marginVertical: 3,
+                    }}
+                  />
+                ) : null}
+              </View>
+              <View style={{ flex: 1, gap: 4, paddingTop: 1, paddingBottom: isLast ? 2 : 13 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+                    {stage.name}
+                  </Text>
+                  <StatusPill label={stage.status} tone={stageTone} compact />
+                </View>
+                {stage.facts.length > 0 ? (
+                  <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontFamily: MONO_FONT }}>
+                    {stage.facts.map((f) => `${f.key}: ${f.value}`).join(" · ")}
+                  </Text>
+                ) : null}
+              </View>
             </View>
-            {stage.facts.length > 0 ? (
-              <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontFamily: "monospace" }}>
-                {stage.facts.map((f) => `${f.key}: ${f.value}`).join(" · ")}
-              </Text>
-            ) : null}
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );

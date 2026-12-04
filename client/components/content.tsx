@@ -11,6 +11,20 @@ import { finiteNumber, isNode, list, optionalText, text, tone, type Props } from
 import { InlineMarkdown, MarkdownText } from "../markdown";
 import { ErrorLine, RenderNode } from "../node-renderer";
 import { InTableContext, propsKey, toneColor, toneMutedColor, useUiRuntime, type ImageUrl } from "../runtime";
+import {
+  ActionButton,
+  InlineNotice,
+  InteractiveRow,
+  ListFrame,
+  MONO_FONT,
+  RADIUS,
+  StatusPill,
+  controlBorder,
+  hoverFill,
+  isHovered,
+  pressFill,
+  withAlpha,
+} from "./design";
 import { useItemFeedback } from "./feedback";
 
 export function Text({ props }: { props: Props }) {
@@ -28,32 +42,13 @@ export function Callout({ props }: { props: Props }) {
   const t = tone(props.tone);
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        flexDirection: "row",
-        gap: 8,
-      }}
+    <InlineNotice
+      tone={t}
+      icon={t === "neutral" ? "Info" : CALLOUT_ICONS[t]}
+      title={title}
     >
-      {t === "neutral" ? null : (
-        <View style={{ paddingTop: 2 }}>
-          <PaseoIcon name={CALLOUT_ICONS[t]} size={14} color={toneColor(theme, t)} />
-        </View>
-      )}
-      <View style={{ flex: 1, gap: 4 }}>
-        {title ? (
-          <RNText style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
-            {title}
-          </RNText>
-        ) : null}
-        <MarkdownText text={body} theme={theme} compact={compact} />
-      </View>
-    </View>
+      <MarkdownText text={body} theme={theme} compact={compact} />
+    </InlineNotice>
   );
 }
 
@@ -65,21 +60,14 @@ export function Draft({ props }: { props: Props }) {
   const [source, setSource] = useState(false);
   const body = text(props.markdown);
   const title = optionalText(props.title);
-  const action = (label: string, onPress: () => void, active = false) => (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
-      <RNText style={{ color: active ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "500" }}>
-        {label}
-      </RNText>
-    </Pressable>
-  );
 
   return (
     <View
       style={{
-        borderRadius: 8,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
+        backgroundColor: source ? theme.colors.surface0 : withAlpha(theme.colors.foreground, 0.025),
         overflow: "hidden",
       }}
     >
@@ -87,27 +75,52 @@ export function Draft({ props }: { props: Props }) {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 12,
-          paddingHorizontal: 10,
+          gap: 8,
+          paddingHorizontal: 11,
           paddingVertical: 6,
+          backgroundColor: withAlpha(theme.colors.surface2, 0.7),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.border,
         }}
       >
-        <RNText numberOfLines={1} style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+        <PaseoIcon name="FileText" size={12.5} color={theme.colors.foregroundMuted} />
+        <RNText
+          numberOfLines={1}
+          style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "500" }}
+        >
           {title ?? "Draft"}
         </RNText>
-        {action("Source", () => setSource((value) => !value), source)}
-        {action("Copy", () => {
-          void copyText(body).then(
-            () => toast.show("Copied", { variant: "success" }),
-            () => toast.error("Could not copy"),
-          );
-        })}
+        <ActionButton
+          variant="ghost"
+          size="xs"
+          icon="Code"
+          label={source ? "Preview" : "Source"}
+          onPress={() => setSource((value) => !value)}
+        />
+        <ActionButton
+          variant="ghost"
+          size="xs"
+          icon="Copy"
+          label="Copy"
+          onPress={() => {
+            void copyText(body).then(
+              () => toast.show("Copied", { variant: "success" }),
+              () => toast.error("Could not copy"),
+            );
+          }}
+        />
       </View>
-      <View style={{ padding: 10 }}>
+      <View style={{ padding: 12 }}>
         {source ? (
-          <RNText selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12, lineHeight: 18 }}>
+          <RNText
+            selectable
+            style={{
+              color: theme.colors.foreground,
+              fontFamily: MONO_FONT,
+              fontSize: 12,
+              lineHeight: 18.5,
+            }}
+          >
             {body}
           </RNText>
         ) : (
@@ -128,22 +141,34 @@ export function Metric({ props }: { props: Props }) {
   return (
     <View
       style={{
-        borderRadius: 8,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        gap: 2,
+        borderColor: withAlpha(theme.colors.border, 0.8),
+        backgroundColor: withAlpha(theme.colors.foreground, 0.03),
+        paddingHorizontal: 13,
+        paddingVertical: 11,
+        gap: 3,
       }}
     >
-      <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{label}</RNText>
+      <RNText
+        style={{
+          color: theme.colors.foregroundMuted,
+          fontSize: 11,
+          fontWeight: "600",
+          letterSpacing: 0.35,
+          textTransform: "uppercase",
+        }}
+      >
+        {label}
+      </RNText>
       <RNText
         selectable
         style={{
           color: toneColor(theme, t),
-          fontSize: 20,
+          fontSize: 22,
           fontWeight: "700",
+          letterSpacing: -0.3,
+          fontVariant: ["tabular-nums"],
         }}
       >
         {value}
@@ -156,31 +181,10 @@ export function Metric({ props }: { props: Props }) {
 }
 
 export function Badge({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
   const inTable = useContext(InTableContext);
   const label = text(props.text);
   const t = tone(props.tone);
-  const color = t === "neutral" ? theme.colors.foregroundMuted : toneColor(theme, t);
-
-  return (
-    <View
-      style={{
-        alignSelf: "flex-start",
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-        paddingHorizontal: inTable ? 6 : 8,
-        paddingVertical: 2,
-        borderRadius: 999,
-        backgroundColor: theme.colors.surface2,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: t === "neutral" ? theme.colors.border : color,
-      }}
-    >
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-      <RNText style={{ color, fontSize: 11.5, fontWeight: "500" }}>{label}</RNText>
-    </View>
-  );
+  return <StatusPill label={label} tone={t} compact={inTable} />;
 }
 
 export function Icon({ props }: { props: Props }) {
@@ -192,49 +196,56 @@ export function Icon({ props }: { props: Props }) {
 }
 
 export function KeyValue({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, compact } = useUiRuntime();
   const pairs = keyValuePairs(props.pairs);
   if (pairs === null) return <ErrorLine message="KeyValue expects an object or [[key, value]] list" />;
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        overflow: "hidden",
-      }}
-    >
-      {pairs.map(([k, v], idx) => (
-        <View
-          key={`${k}:${idx}`}
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
-            borderTopColor: theme.colors.border,
-          }}
-        >
-          <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12.5, flexShrink: 0 }}>
-            {k}
-          </RNText>
-          {isNode(v) ? (
-            <RenderNode node={v} />
-          ) : (
-            <RNText
-              selectable
-              style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1, textAlign: "right" }}
-            >
-              {text(v)}
+    <ListFrame>
+      {pairs.map(([k, v], idx) => {
+        const valStr = isNode(v) ? "" : text(v);
+        const stackRow =
+          compact &&
+          (valStr.length > 28 ||
+            k.length + valStr.length > 38 ||
+            (isNode(v) && v.type !== "Badge" && v.type !== "Icon"));
+        return (
+          <View
+            key={`${k}:${idx}`}
+            style={{
+              flexDirection: stackRow ? "column" : "row",
+              justifyContent: "space-between",
+              alignItems: stackRow ? "flex-start" : "center",
+              gap: stackRow ? 3 : 14,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
+              borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+            }}
+          >
+            <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12, flexShrink: 0 }}>
+              {k}
             </RNText>
-          )}
-        </View>
-      ))}
-    </View>
+            {isNode(v) ? (
+              <RenderNode node={v} />
+            ) : (
+              <RNText
+                selectable
+                style={{
+                  color: theme.colors.foreground,
+                  fontSize: 12.5,
+                  fontWeight: "500",
+                  flex: stackRow ? undefined : 1,
+                  textAlign: stackRow ? "left" : "right",
+                }}
+              >
+                {valStr}
+              </RNText>
+            )}
+          </View>
+        );
+      })}
+    </ListFrame>
   );
 }
 
@@ -271,8 +282,10 @@ export function LoadedImageView({
       <View
         style={{
           height,
-          borderRadius: 8,
-          backgroundColor: theme.colors.surface2,
+          borderRadius: RADIUS.lg,
+          backgroundColor: theme.colors.surface0,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: theme.colors.border,
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -283,19 +296,11 @@ export function LoadedImageView({
   }
   if (!state.ok) {
     return (
-      <View
-        style={{
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          backgroundColor: theme.colors.surface2,
-          padding: 10,
-        }}
-      >
+      <InlineNotice tone="neutral" icon="AlertTriangle">
         <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
           {state.error} ({src})
         </RNText>
-      </View>
+      </InlineNotice>
     );
   }
 
@@ -307,16 +312,21 @@ export function LoadedImageView({
       style={{
         width: "100%",
         height: frameHeight,
-        borderRadius: 8,
-        backgroundColor: theme.colors.surface2,
+        borderRadius: RADIUS.lg,
+        backgroundColor: theme.colors.surface0,
       }}
     />
   );
 
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: 5 }}>
       {zoomable ? (
-        <Pressable accessibilityRole="imagebutton" accessibilityLabel={`View ${alt ?? src} full size`} onPress={() => setZoomed(true)}>
+        <Pressable
+          accessibilityRole="imagebutton"
+          accessibilityLabel={`View ${alt ?? src} full size`}
+          onPress={() => setZoomed(true)}
+          style={(s) => ({ opacity: s.pressed ? 0.9 : 1 })}
+        >
           {picture(height)}
         </Pressable>
       ) : (
@@ -349,21 +359,25 @@ export function File({ props }: { props: Props }) {
       onPress={() => {
         if (!onWeb && openFile) void openFile(filePath, line ?? undefined);
       }}
-      style={{
+      style={(state) => ({
         alignSelf: "flex-start",
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 6,
-        backgroundColor: theme.colors.surface2,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-      }}
+        paddingHorizontal: 9,
+        paddingVertical: 5,
+        borderRadius: RADIUS.md,
+        backgroundColor: state.pressed
+          ? pressFill(theme)
+          : isHovered(state)
+            ? hoverFill(theme)
+            : theme.colors.surface0,
+        borderWidth: 1,
+        borderColor: isHovered(state) ? withAlpha(theme.colors.accent, 0.55) : controlBorder(theme),
+      })}
     >
       <PaseoIcon name="FileText" size={13} color={theme.colors.accent} />
-      <RNText selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
+      <RNText selectable style={{ color: theme.colors.foreground, fontFamily: MONO_FONT, fontSize: 12 }}>
         {label}
       </RNText>
     </Pressable>
@@ -401,12 +415,12 @@ export function Entity({ props }: { props: Props }) {
   return (
     <View
       style={{
-        borderRadius: 10,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        padding: 12,
-        gap: 8,
+        backgroundColor: withAlpha(theme.colors.foreground, 0.025),
+        padding: 13,
+        gap: 10,
       }}
     >
       {imgRef.kind === "load" ? <LoadedImageView src={imgRef.src} alt={name} height={140} /> : null}
@@ -414,15 +428,25 @@ export function Entity({ props }: { props: Props }) {
         <RNText selectable style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600", flex: 1 }}>
           {name}
         </RNText>
-        <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11, textTransform: "uppercase" }}>
-          {kind}
-        </RNText>
+        <StatusPill label={kind} tone="neutral" dot={false} compact />
       </View>
-      {note ? <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>{note}</RNText> : null}
+      {note ? (
+        <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12.5, lineHeight: 18 }}>{note}</RNText>
+      ) : null}
       {previewFacts.length > 0 ? (
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: 6, paddingTop: 2 }}>
           {previewFacts.map((fact, idx) => (
-            <View key={idx} style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+            <View
+              key={idx}
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                gap: 10,
+                paddingTop: idx === 0 ? 0 : 6,
+                borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+              }}
+            >
               <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{fact.label}</RNText>
               <RNText selectable style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "500" }}>
                 {fact.value}
@@ -430,32 +454,51 @@ export function Entity({ props }: { props: Props }) {
             </View>
           ))}
           {rawPairs.length > 4 ? (
-            <Pressable onPress={() => setOpen(true)}>
-              <RNText style={{ color: theme.colors.accent, fontSize: 12 }}>
-                View all {rawPairs.length} facts
-              </RNText>
-            </Pressable>
+            <View style={{ paddingTop: 2 }}>
+              <ActionButton
+                variant="outline"
+                size="xs"
+                label={`View all ${rawPairs.length} facts`}
+                onPress={() => setOpen(true)}
+              />
+            </View>
           ) : null}
         </View>
       ) : null}
       {url && /^https?:\/\//i.test(url) ? (
         <ExternalLink href={url}>
-          <RNText style={{ color: theme.colors.accent, fontSize: 12 }}>{url}</RNText>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <PaseoIcon name="ExternalLink" size={12} color={theme.colors.accent} />
+            <RNText numberOfLines={1} style={{ color: theme.colors.accent, fontSize: 12, flex: 1 }}>
+              {url}
+            </RNText>
+          </View>
         </ExternalLink>
       ) : null}
       {open ? (
         <Modal title={name} open={open} onOpenChange={setOpen}>
           <Modal.Content>
-            <View style={{ gap: 8 }}>
+            <ListFrame>
               {rawPairs.map(([label, val], idx) => (
-                <View key={idx} style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+                <View
+                  key={idx}
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                    borderTopColor: theme.colors.border,
+                  }}
+                >
                   <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{label}</RNText>
-                  <RNText selectable style={{ color: theme.colors.foreground, fontSize: 13 }}>
+                  <RNText selectable style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
                     {text(val)}
                   </RNText>
                 </View>
               ))}
-            </View>
+            </ListFrame>
           </Modal.Content>
         </Modal>
       ) : null}
@@ -468,36 +511,45 @@ export function Sources({ props }: { props: Props }) {
   const links = sourceLinks(list(props.links));
 
   return (
-    <View style={{ gap: 6 }}>
+    <ListFrame>
       {links.map((item, idx) =>
         item.ok ? (
           <View
             key={`${item.href}:${idx}`}
             style={{
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-              paddingHorizontal: 10,
-              paddingVertical: 8,
-              gap: 2,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
+              borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+              gap: 3,
             }}
           >
             <ExternalLink href={item.href}>
-              <RNText style={{ color: theme.colors.accent, fontSize: 13, fontWeight: "500" }}>
-                [{item.number}] {item.title}
-              </RNText>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <StatusPill label={String(item.number)} tone="info" dot={false} compact />
+                <RNText
+                  numberOfLines={1}
+                  style={{ color: theme.colors.accent, fontSize: 13, fontWeight: "500", flex: 1 }}
+                >
+                  {item.title}
+                </RNText>
+                <PaseoIcon name="ExternalLink" size={12} color={theme.colors.foregroundMuted} />
+              </View>
             </ExternalLink>
-            <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{item.domain}</RNText>
+            <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{item.domain}</RNText>
             {item.note ? (
-              <RNText style={{ color: theme.colors.foreground, fontSize: 12 }}>{item.note}</RNText>
+              <RNText style={{ color: theme.colors.foreground, fontSize: 12, lineHeight: 17 }}>
+                {item.note}
+              </RNText>
             ) : null}
           </View>
         ) : (
-          <ErrorLine key={idx} message={item.error} />
+          <View key={idx} style={{ padding: 8 }}>
+            <ErrorLine message={item.error} />
+          </View>
         ),
       )}
-    </View>
+    </ListFrame>
   );
 }
 
@@ -510,21 +562,15 @@ export function List({ props }: { props: Props }) {
   });
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        overflow: "hidden",
-      }}
-    >
+    <ListFrame>
       {rows.map((item, idx) => {
         const iconName = item.icon ? resolveIconName(item.icon) ?? item.icon : null;
         const t = item.tone ?? "neutral";
         const original = { title: item.title, detail: item.detail ?? "" };
         const shown = feedback.fields(idx, original);
         const controls = feedback.controls(idx, `"${item.title}"`, original);
-        const rowContent = (
+        const clickable = item.actions.length > 0;
+        const rowInner = (
           <View
             style={{
               flexDirection: "row",
@@ -532,50 +578,67 @@ export function List({ props }: { props: Props }) {
               justifyContent: "space-between",
               gap: 10,
               paddingHorizontal: 12,
-              paddingVertical: 9,
-              borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
-              borderTopColor: theme.colors.border,
+              paddingVertical: 10,
             }}
           >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 9, flex: 1 }}>
               {iconName ? (
-                <PaseoIcon name={iconName} size={15} color={toneColor(theme, t)} />
+                <PaseoIcon
+                  name={iconName}
+                  size={15}
+                  color={t === "neutral" ? theme.colors.foregroundMuted : toneColor(theme, t)}
+                />
               ) : null}
               <View style={{ flex: 1, gap: 2 }}>
                 <RNText style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
                   {shown.title}
                 </RNText>
                 {shown.detail ? (
-                  <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                  <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
                     <InlineMarkdown text={shown.detail} theme={theme} />
                   </RNText>
                 ) : null}
               </View>
             </View>
-            {item.value !== null ? (
-              isNode(item.value) ? (
-                <RenderNode node={item.value} />
-              ) : (
-                <RNText style={{ color: toneColor(theme, t), fontSize: 12.5, fontWeight: "500" }}>
-                  {text(item.value)}
-                </RNText>
-              )
-            ) : null}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {item.value !== null ? (
+                isNode(item.value) ? (
+                  <RenderNode node={item.value} />
+                ) : (
+                  <RNText
+                    style={{
+                      color: t === "neutral" ? theme.colors.foregroundMuted : toneColor(theme, t),
+                      fontSize: 12.5,
+                      fontWeight: "500",
+                    }}
+                  >
+                    {text(item.value)}
+                  </RNText>
+                )
+              ) : null}
+              {clickable ? (
+                <PaseoIcon name="ChevronRight" size={14} color={theme.colors.foregroundMuted} />
+              ) : null}
+            </View>
           </View>
         );
         return (
-          <View key={idx}>
-            {item.actions.length > 0 ? (
-              <Pressable accessibilityRole="button" onPress={() => void run(item.actions)}>
-                {rowContent}
-              </Pressable>
+          <View
+            key={idx}
+            style={{
+              borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+            }}
+          >
+            {clickable ? (
+              <InteractiveRow onPress={() => void run(item.actions)}>{rowInner}</InteractiveRow>
             ) : (
-              rowContent
+              rowInner
             )}
-            {controls ? <View style={{ paddingHorizontal: 12, paddingBottom: 9 }}>{controls}</View> : null}
+            {controls ? <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>{controls}</View> : null}
           </View>
         );
       })}
-    </View>
+    </ListFrame>
   );
 }

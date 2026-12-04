@@ -1,7 +1,7 @@
-import { Icon, copyText, useToast } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/react-native";
 import { InlineMarkdown } from "../markdown";
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { calendarLayout, calendarStats, dayLabel, readDays } from "../../shared/logic/calendarMath";
 import { percentages, pieSlices } from "../../shared/logic/chartMath";
 import { buildTree, defaultExpanded, timelineEntries, visibleRows } from "../../shared/logic/content-model";
@@ -31,90 +31,332 @@ import {
 import { ErrorLine, RenderNode } from "../node-renderer";
 import { InTableContext, propsKey, toneColor, usePersistedState, useUiRuntime } from "../runtime";
 import { hasOwnNumber } from "../../shared/logic/reply";
+import {
+  ActionButton,
+  CodeWell,
+  HighlightedCodeText,
+  InteractiveRow,
+  ListFrame,
+  MONO_FONT,
+  RADIUS,
+  SegmentedToggle,
+  StatusPill,
+  tintBorder,
+  tintSurface,
+  withAlpha,
+} from "./design";
 import { useItemFeedback } from "./feedback";
+
+function estimateCellChars(cell: unknown): number {
+  if (cell === null || cell === undefined) return 0;
+  if (isNode(cell)) {
+    if (cell.type === "Badge") return Math.max(8, text(cell.props.text).length + 4);
+    if (cell.type === "Icon") return 4;
+    if (cell.type === "Sparkline") return 14;
+    return 24;
+  }
+  return text(cell).length;
+}
+
+function isShortInlineCell(cell: unknown): boolean {
+  if (cell === null || cell === undefined) return true;
+  if (isNode(cell)) {
+    return cell.type === "Badge" || cell.type === "Icon" || cell.type === "Sparkline";
+  }
+  const str = text(cell);
+  return str.length <= 28 && !str.includes("\n");
+}
+
+function computeColumnWidths(
+  columns: readonly string[],
+  normalizedRows: readonly (readonly unknown[])[],
+  compact: boolean,
+): number[] {
+  const minW = compact ? 88 : 96;
+  const maxW = compact ? 172 : 240;
+  return columns.map((col, cIdx) => {
+    let maxChars = col.length + 2;
+    for (let r = 0; r < Math.min(normalizedRows.length, 40); r++) {
+      const len = estimateCellChars(normalizedRows[r]?.[cIdx]);
+      if (len > maxChars) maxChars = len;
+    }
+    const ideal = Math.round(maxChars * 7.6 + 24);
+    return Math.max(minW, Math.min(maxW, ideal));
+  });
+}
 
 export function Table({ props }: { props: Props }) {
   const { theme, compact } = useUiRuntime();
-  const columns = list(props.columns).map((col) => {
-    const rec = asRecord(col);
-    return rec ? text(rec.label ?? rec.key) : text(col);
-  });
+  const columns = useMemo(
+    () =>
+      list(props.columns).map((col) => {
+        const rec = asRecord(col);
+        return rec ? text(rec.label ?? rec.key) : text(col);
+      }),
+    [props.columns],
+  );
   const rows = list(props.rows);
-  const feedback = useItemFeedback(`table:${propsKey(props.rows)}`, { comments: props.comments === true, editable: false });
+  const normalizedRows = useMemo(
+    () =>
+      rows.map((row) => {
+        const rec = asRecord(row);
+        return Array.isArray(row)
+          ? row
+          : rec
+            ? columns.map((c) => rec[c] ?? null)
+            : [row];
+      }),
+    [rows, columns],
+  );
+  const feedback = useItemFeedback(`table:${propsKey(props.rows)}`, {
+    comments: props.comments === true,
+    editable: false,
+  });
 
-  return (
-    <InTableContext.Provider value={true}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [viewOverride, setViewOverride] = useState<"cards" | "table" | null>(null);
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    if (w > 0 && Math.abs(w - containerWidth) > 4) setContainerWidth(w);
+  };
+
+  const colWidths = useMemo(
+    () => computeColumnWidths(columns, normalizedRows, compact),
+    [columns, normalizedRows, compact],
+  );
+  const totalIdealWidth = useMemo(() => colWidths.reduce((a, b) => a + b, 0), [colWidths]);
+
+  const canStack = columns.length >= 3;
+  const overflowsWidth = containerWidth > 0 && totalIdealWidth > containerWidth + 8;
+  const autoCards = canStack && (compact || (containerWidth > 0 && containerWidth < columns.length * 108));
+  const mode: "cards" | "table" = !canStack ? "table" : (viewOverride ?? (autoCards ? "cards" : "table"));
+  const showToolbar = canStack && (compact || autoCards || overflowsWidth || viewOverride !== null);
+
+  // Use fluid wrapping table (no horizontal ScrollView!) when it fits or has <= 2 columns.
+  const needsHorizontalScroll =
+    mode === "table" &&
+    columns.length > 2 &&
+    (compact || overflowsWidth || (containerWidth === 0 && columns.length >= 5));
+
+  const renderCell = (cell: unknown, emphasis = false) =>
+    isNode(cell) ? (
+      <RenderNode node={cell} />
+    ) : (
+      <Text
+        selectable
+        style={{
+          color: theme.colors.foreground,
+          fontSize: emphasis ? 13.5 : 12.5,
+          fontWeight: emphasis ? "600" : "400",
+          lineHeight: 18,
+          fontVariant: ["tabular-nums"],
+        }}
+      >
+        {text(cell)}
+      </Text>
+    );
+
+  const renderGridTable = () => {
+    const tableBody = (
+      <View
+        style={{
+          borderRadius: RADIUS.lg,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: theme.colors.border,
+          overflow: "hidden",
+          width: needsHorizontalScroll ? Math.max(totalIdealWidth, containerWidth) : "100%",
+        }}
+      >
         <View
           style={{
-            borderRadius: 8,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            overflow: "hidden",
-            minWidth: "100%",
+            flexDirection: "row",
+            backgroundColor: withAlpha(theme.colors.surface2, 0.72),
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: theme.colors.border,
           }}
         >
-          <View
-            style={{
-              flexDirection: "row",
-              backgroundColor: theme.colors.surface2,
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: theme.colors.border,
-            }}
-          >
-            {columns.map((col, idx) => (
-              <View
-                key={`${col}:${idx}`}
-                style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
-              >
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
-                  {col}
-                </Text>
-              </View>
-            ))}
-          </View>
-          {rows.map((row, rIdx) => {
-            const rec = asRecord(row);
-            const cells = Array.isArray(row)
-              ? row
-              : rec
-                ? columns.map((c) => rec[c] ?? null)
-                : [row];
-            const first = isNode(cells[0]) ? "" : text(cells[0]);
-            const controls = feedback.controls(rIdx, `row ${rIdx + 1}${first ? ` (${first})` : ""}`, {});
-            return (
-              <View
-                key={rIdx}
+          {columns.map((col, idx) => (
+            <View
+              key={`${col}:${idx}`}
+              style={
+                needsHorizontalScroll
+                  ? { width: colWidths[idx], paddingHorizontal: 11, paddingVertical: 8 }
+                  : { flex: colWidths[idx] ?? 1, minWidth: 0, paddingHorizontal: 11, paddingVertical: 8 }
+              }
+            >
+              <Text
                 style={{
-                  borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
-                  borderTopColor: theme.colors.border,
+                  color: theme.colors.foregroundMuted,
+                  fontSize: 11,
+                  fontWeight: "600",
+                  letterSpacing: 0.35,
+                  textTransform: "uppercase",
                 }}
               >
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                {col}
+              </Text>
+            </View>
+          ))}
+        </View>
+        {normalizedRows.map((cells, rIdx) => {
+          const first = isNode(cells[0]) ? "" : text(cells[0]);
+          const controls = feedback.controls(rIdx, `row ${rIdx + 1}${first ? ` (${first})` : ""}`, {});
+          return (
+            <View
+              key={rIdx}
+              style={{
+                borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
                 {columns.map((_, cIdx) => {
                   const cell = cells[cIdx];
                   return (
                     <View
                       key={cIdx}
-                      style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                      style={
+                        needsHorizontalScroll
+                          ? { width: colWidths[cIdx], paddingHorizontal: 11, paddingVertical: 9 }
+                          : { flex: colWidths[cIdx] ?? 1, minWidth: 0, paddingHorizontal: 11, paddingVertical: 9 }
+                      }
                     >
-                      {isNode(cell) ? (
-                        <RenderNode node={cell} />
-                      ) : (
-                        <Text selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
-                          {text(cell)}
-                        </Text>
-                      )}
+                      {renderCell(cell, cIdx === 0)}
                     </View>
                   );
                 })}
               </View>
-              {controls ? <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>{controls}</View> : null}
-              </View>
-            );
-          })}
-        </View>
+              {controls ? <View style={{ paddingHorizontal: 11, paddingBottom: 8 }}>{controls}</View> : null}
+            </View>
+          );
+        })}
+      </View>
+    );
+
+    if (!needsHorizontalScroll) return tableBody;
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+        {tableBody}
       </ScrollView>
+    );
+  };
+
+  const renderStackedCards = () => (
+    <ListFrame>
+      {normalizedRows.map((cells, rIdx) => {
+        const first = isNode(cells[0]) ? "" : text(cells[0]);
+        const controls = feedback.controls(rIdx, `row ${rIdx + 1}${first ? ` (${first})` : ""}`, {});
+
+        // Promote the first Badge column (after col 0) into the top-right header slot.
+        let promotedIdx = -1;
+        for (let c = 1; c < columns.length; c++) {
+          const cell = cells[c];
+          if (isNode(cell) && cell.type === "Badge") {
+            promotedIdx = c;
+            break;
+          }
+        }
+
+        const shortAttrs: { label: string; cell: unknown; idx: number }[] = [];
+        const wideAttrs: { label: string; cell: unknown; idx: number }[] = [];
+        for (let c = 1; c < columns.length; c++) {
+          if (c === promotedIdx) continue;
+          const cell = cells[c];
+          if (cell === null || cell === undefined || (!isNode(cell) && text(cell).trim() === "")) continue;
+          const entry = { label: columns[c] ?? "", cell, idx: c };
+          if (isShortInlineCell(cell)) {
+            shortAttrs.push(entry);
+          } else {
+            wideAttrs.push(entry);
+          }
+        }
+
+        return (
+          <View
+            key={rIdx}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 11,
+              borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+              gap: 8,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>{renderCell(cells[0], true)}</View>
+              {promotedIdx !== -1 ? renderCell(cells[promotedIdx], false) : null}
+            </View>
+
+            {shortAttrs.length > 0 ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                {shortAttrs.map((attr) => (
+                  <View key={attr.idx} style={{ minWidth: "44%", flexGrow: 1, gap: 2 }}>
+                    <Text
+                      style={{
+                        color: theme.colors.foregroundMuted,
+                        fontSize: 10.5,
+                        fontWeight: "600",
+                        letterSpacing: 0.3,
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      {attr.label}
+                    </Text>
+                    {renderCell(attr.cell)}
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {wideAttrs.length > 0 ? (
+              <View style={{ gap: 7 }}>
+                {wideAttrs.map((attr) => (
+                  <View key={attr.idx} style={{ gap: 2 }}>
+                    <Text
+                      style={{
+                        color: theme.colors.foregroundMuted,
+                        fontSize: 10.5,
+                        fontWeight: "600",
+                        letterSpacing: 0.3,
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      {attr.label}
+                    </Text>
+                    {renderCell(attr.cell)}
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {controls ? <View style={{ paddingTop: 2 }}>{controls}</View> : null}
+          </View>
+        );
+      })}
+    </ListFrame>
+  );
+
+  return (
+    <InTableContext.Provider value={true}>
+      <View onLayout={onLayout} style={{ gap: 7 }}>
+        {showToolbar ? (
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+              {rows.length} {rows.length === 1 ? "row" : "rows"} · {columns.length} columns
+            </Text>
+            <SegmentedToggle<"cards" | "table">
+              value={mode}
+              options={[
+                { value: "cards", label: "Cards" },
+                { value: "table", label: "Table" },
+              ]}
+              onChange={setViewOverride}
+            />
+          </View>
+        ) : null}
+        {mode === "cards" ? renderStackedCards() : renderGridTable()}
+      </View>
     </InTableContext.Provider>
   );
 }
@@ -174,22 +416,31 @@ export function Chart({ props }: { props: Props }) {
     const shares = percentages(slices.map((s) => s.value));
     const maxVal = Math.max(1, ...slices.map((s) => s.value));
     return (
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: 9 }}>
         {slices.map((slice, idx) => {
           const pct = chartType === "funnel" ? Math.round((slice.value / maxVal) * 100) : shares[idx] ?? 0;
           return (
             <View key={`${slice.label}:${idx}`} style={{ gap: 4 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{slice.label}</Text>
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
+                  {slice.label}
+                </Text>
+                <Text
+                  style={{
+                    color: theme.colors.foregroundMuted,
+                    fontSize: 12,
+                    fontFamily: MONO_FONT,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
                   {fmtVal(slice.value)} ({pct}%)
                 </Text>
               </View>
               <View
                 style={{
-                  height: 10,
-                  borderRadius: 5,
-                  backgroundColor: theme.colors.surface2,
+                  height: 8,
+                  borderRadius: RADIUS.pill,
+                  backgroundColor: theme.colors.surface0,
                   overflow: "hidden",
                 }}
               >
@@ -198,7 +449,7 @@ export function Chart({ props }: { props: Props }) {
                     width: `${Math.max(2, Math.min(100, pct))}%`,
                     height: "100%",
                     backgroundColor: toneColor(theme, first.tone),
-                    borderRadius: 5,
+                    borderRadius: RADIUS.pill,
                   }}
                 />
               </View>
@@ -234,23 +485,32 @@ export function Chart({ props }: { props: Props }) {
               </Text>
               {labels.map((_, cIdx) => {
                 const v = row.values[cIdx] ?? 0;
-                const intensity = Math.max(0.12, Math.min(1, v / maxVal));
+                const intensity = Math.max(0.1, Math.min(0.75, (v / maxVal) * 0.75));
                 return (
                   <View
                     key={cIdx}
                     style={{
                       width: 54,
                       height: 28,
-                      borderRadius: 4,
-                      backgroundColor: theme.colors.surface2,
+                      borderRadius: RADIUS.xs + 1,
+                      backgroundColor:
+                        v > 0 ? tintSurface(theme.colors.accent, intensity) : theme.colors.surface0,
                       borderWidth: StyleSheet.hairlineWidth,
                       borderColor: theme.colors.border,
                       alignItems: "center",
                       justifyContent: "center",
-                      opacity: v > 0 ? intensity : 0.4,
                     }}
                   >
-                    <Text style={{ color: theme.colors.foreground, fontSize: 11 }}>{formatNumber(v)}</Text>
+                    <Text
+                      style={{
+                        color: v > 0 ? theme.colors.foreground : theme.colors.foregroundMuted,
+                        fontSize: 11,
+                        fontFamily: MONO_FONT,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                    >
+                      {formatNumber(v)}
+                    </Text>
                   </View>
                 );
               })}
@@ -283,12 +543,21 @@ export function Chart({ props }: { props: Props }) {
           ))}
         </View>
       ) : null}
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: 9 }}>
         {labels.map((label, lIdx) => (
           <View key={`${label}:${lIdx}`} style={{ gap: 4 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-              <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{label}</Text>
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
+                {label}
+              </Text>
+              <Text
+                style={{
+                  color: theme.colors.foregroundMuted,
+                  fontSize: 12,
+                  fontFamily: MONO_FONT,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
                 {series
                   .map((s) => {
                     const v = s.values[lIdx];
@@ -305,9 +574,9 @@ export function Chart({ props }: { props: Props }) {
                   <View
                     key={sIdx}
                     style={{
-                      height: series.length > 1 ? 7 : 9,
-                      borderRadius: 4,
-                      backgroundColor: theme.colors.surface2,
+                      height: series.length > 1 ? 6 : 8,
+                      borderRadius: RADIUS.pill,
+                      backgroundColor: theme.colors.surface0,
                       overflow: "hidden",
                     }}
                   >
@@ -316,7 +585,7 @@ export function Chart({ props }: { props: Props }) {
                         width: `${pct}%`,
                         height: "100%",
                         backgroundColor: toneColor(theme, s.tone),
-                        borderRadius: 4,
+                        borderRadius: RADIUS.pill,
                       }}
                     />
                   </View>
@@ -360,7 +629,14 @@ export function Sparkline({ props }: { props: Props }) {
           );
         })}
       </View>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+      <Text
+        style={{
+          color: theme.colors.foregroundMuted,
+          fontSize: 11.5,
+          fontFamily: MONO_FONT,
+          fontVariant: ["tabular-nums"],
+        }}
+      >
         {formatNumber(values[values.length - 1]!)}
       </Text>
     </View>
@@ -377,20 +653,33 @@ export function Progress({ props }: { props: Props }) {
   const color = toneColor(theme, t === "neutral" ? "info" : t);
 
   return (
-    <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        {label ? <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{label}</Text> : <View />}
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{pct}%</Text>
+    <View style={{ gap: 5 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        {label ? (
+          <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>{label}</Text>
+        ) : (
+          <View />
+        )}
+        <Text
+          style={{
+            color: theme.colors.foregroundMuted,
+            fontSize: 12,
+            fontFamily: MONO_FONT,
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          {pct}%
+        </Text>
       </View>
       <View
         style={{
-          height: 8,
-          borderRadius: 4,
-          backgroundColor: theme.colors.surface2,
+          height: 7,
+          borderRadius: RADIUS.pill,
+          backgroundColor: theme.colors.surface0,
           overflow: "hidden",
         }}
       >
-        <View style={{ width: `${pct}%`, height: "100%", backgroundColor: color, borderRadius: 4 }} />
+        <View style={{ width: `${pct}%`, height: "100%", backgroundColor: color, borderRadius: RADIUS.pill }} />
       </View>
     </View>
   );
@@ -410,22 +699,42 @@ export function Gauge({ props }: { props: Props }) {
   return (
     <View
       style={{
-        borderRadius: 10,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        padding: 12,
-        gap: 6,
+        borderColor: withAlpha(theme.colors.border, 0.8),
+        backgroundColor: withAlpha(theme.colors.foreground, 0.03),
+        padding: 13,
+        gap: 8,
       }}
     >
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{label ?? "Gauge"}</Text>
-        <Text style={{ color, fontSize: 18, fontWeight: "700" }}>
-          {formatNumber(value)} <Text style={{ fontSize: 11, fontWeight: "400" }}>/ {formatNumber(max)}</Text>
+        <Text
+          style={{
+            color: theme.colors.foregroundMuted,
+            fontSize: 11,
+            fontWeight: "600",
+            letterSpacing: 0.35,
+            textTransform: "uppercase",
+          }}
+        >
+          {label ?? "Gauge"}
+        </Text>
+        <Text style={{ color, fontSize: 18, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+          {formatNumber(value)}{" "}
+          <Text style={{ fontSize: 11.5, fontWeight: "400", color: theme.colors.foregroundMuted }}>
+            / {formatNumber(max)}
+          </Text>
         </Text>
       </View>
-      <View style={{ height: 10, borderRadius: 5, backgroundColor: theme.colors.surface1, overflow: "hidden" }}>
-        <View style={{ width: `${pct}%`, height: "100%", backgroundColor: color, borderRadius: 5 }} />
+      <View
+        style={{
+          height: 8,
+          borderRadius: RADIUS.pill,
+          backgroundColor: theme.colors.surface0,
+          overflow: "hidden",
+        }}
+      >
+        <View style={{ width: `${pct}%`, height: "100%", backgroundColor: color, borderRadius: RADIUS.pill }} />
       </View>
     </View>
   );
@@ -445,14 +754,14 @@ export function SegmentedBar({ props }: { props: Props }) {
   const tones: Tone[] = ["info", "good", "warn", "bad", "neutral"];
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 9 }}>
       <View
         style={{
           flexDirection: "row",
-          height: 12,
-          borderRadius: 6,
+          height: 10,
+          borderRadius: RADIUS.pill,
           overflow: "hidden",
-          backgroundColor: theme.colors.surface2,
+          backgroundColor: theme.colors.surface0,
           gap: 2,
         }}
       >
@@ -475,9 +784,15 @@ export function SegmentedBar({ props }: { props: Props }) {
           return (
             <View key={idx} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: toneColor(theme, t) }} />
-              <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>
-                {part.label}:{" "}
-                <Text style={{ color: theme.colors.foregroundMuted }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "500" }}>
+                {part.label}{" "}
+                <Text
+                  style={{
+                    color: theme.colors.foregroundMuted,
+                    fontWeight: "400",
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
                   {formatNumber(part.value)}
                   {unit ? ` ${unit}` : ""} ({shares[idx] ?? 0}%)
                 </Text>
@@ -499,47 +814,105 @@ export function Steps({ props }: { props: Props }) {
   });
 
   return (
-    <View style={{ gap: 8 }}>
+    <View>
       {items.map((item, idx) => {
         const obj = asRecord(item) ?? { title: text(item) };
         const original = { title: text(obj.title ?? obj.label), detail: optionalText(obj.detail) ?? "" };
         const { title, detail } = feedback.fields(idx, original);
         const status = text(obj.status);
-        const color =
-          status === "done"
-            ? theme.colors.statusSuccess
-            : status === "blocked"
+        const isLast = idx === items.length - 1;
+        const isDone = status === "done";
+        const isCurrent = status === "current";
+        const isBlocked = status === "blocked";
+
+        const circleBg = isDone
+          ? theme.colors.statusSuccess
+          : isCurrent
+            ? tintSurface(theme.colors.accent, 0.16)
+            : isBlocked
+              ? tintSurface(theme.colors.statusDanger, 0.16)
+              : theme.colors.surface0;
+        const circleBorder = isDone
+          ? theme.colors.statusSuccess
+          : isCurrent
+            ? theme.colors.accent
+            : isBlocked
               ? theme.colors.statusDanger
-              : status === "current"
-                ? theme.colors.accent
-                : theme.colors.foregroundMuted;
+              : theme.colors.border;
+        const railColor = isDone ? tintBorder(theme.colors.statusSuccess, 0.45) : theme.colors.border;
+
         return (
-          <View key={idx} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-            <View
-              style={{
-                width: 22,
-                height: 22,
-                borderRadius: 11,
-                borderWidth: 1.5,
-                borderColor: color,
-                backgroundColor: theme.colors.surface2,
-                alignItems: "center",
-                justifyContent: "center",
-                marginTop: 1,
-              }}
-            >
-              <Text style={{ color, fontSize: 11, fontWeight: "700" }}>{idx + 1}</Text>
+          <View key={idx} style={{ flexDirection: "row", alignItems: "stretch", gap: 11 }}>
+            <View style={{ width: 24, alignItems: "center" }}>
+              <View
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: 12,
+                  borderWidth: isCurrent ? 2 : 1.5,
+                  borderColor: circleBorder,
+                  backgroundColor: circleBg,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {isDone ? (
+                  <Icon name="Check" size={12.5} color={theme.colors.accentForeground} />
+                ) : isBlocked ? (
+                  <Icon name="X" size={12} color={theme.colors.statusDanger} />
+                ) : (
+                  <Text
+                    style={{
+                      color: isCurrent ? theme.colors.accent : theme.colors.foregroundMuted,
+                      fontSize: 11,
+                      fontWeight: "700",
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {idx + 1}
+                  </Text>
+                )}
+              </View>
+              {!isLast ? (
+                <View
+                  style={{
+                    width: 1.5,
+                    flex: 1,
+                    minHeight: 12,
+                    backgroundColor: railColor,
+                    marginVertical: 3,
+                  }}
+                />
+              ) : null}
             </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text selectable style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
-                {title}
-              </Text>
+            <View style={{ flex: 1, gap: 3, paddingTop: 2, paddingBottom: isLast ? 2 : 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
+                <Text
+                  selectable
+                  style={{
+                    color: isDone ? theme.colors.foregroundMuted : theme.colors.foreground,
+                    fontSize: 13.5,
+                    fontWeight: "600",
+                  }}
+                >
+                  {title}
+                </Text>
+                {isCurrent ? <StatusPill label="In progress" tone="info" compact /> : null}
+                {isBlocked ? <StatusPill label="Blocked" tone="bad" compact /> : null}
+              </View>
               {detail ? (
-                <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                <Text
+                  selectable
+                  style={{ color: theme.colors.foregroundMuted, fontSize: 12.5, lineHeight: 18 }}
+                >
                   <InlineMarkdown text={detail} theme={theme} />
                 </Text>
               ) : null}
-              {feedback.controls(idx, hasOwnNumber(original.title) ? `step "${original.title}"` : `step ${idx + 1} (${original.title})`, original)}
+              {feedback.controls(
+                idx,
+                hasOwnNumber(original.title) ? `step "${original.title}"` : `step ${idx + 1} (${original.title})`,
+                original,
+              )}
             </View>
           </View>
         );
@@ -553,35 +926,62 @@ export function Timeline({ props }: { props: Props }) {
   const entries = timelineEntries(list(props.items));
 
   return (
-    <View style={{ gap: 10 }}>
-      {entries.map((entry, idx) => (
-        <View key={idx} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-          <View
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: 4,
-              backgroundColor: toneColor(theme, entry.tone),
-              marginTop: 6,
-            }}
-          />
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-              <Text selectable style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
-                {entry.title}
-              </Text>
-              {entry.time ? (
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{entry.time}</Text>
+    <View>
+      {entries.map((entry, idx) => {
+        const isLast = idx === entries.length - 1;
+        const dotColor =
+          entry.tone === "neutral" ? theme.colors.foregroundMuted : toneColor(theme, entry.tone);
+        return (
+          <View key={idx} style={{ flexDirection: "row", alignItems: "stretch", gap: 11 }}>
+            <View style={{ width: 14, alignItems: "center" }}>
+              <View
+                style={{
+                  width: 9,
+                  height: 9,
+                  borderRadius: 5,
+                  backgroundColor: dotColor,
+                  marginTop: 5,
+                }}
+              />
+              {!isLast ? (
+                <View
+                  style={{
+                    width: 1.5,
+                    flex: 1,
+                    minHeight: 12,
+                    backgroundColor: theme.colors.border,
+                    marginVertical: 3,
+                  }}
+                />
               ) : null}
             </View>
-            {entry.detail ? (
-              <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-                <InlineMarkdown text={entry.detail} theme={theme} />
-              </Text>
-            ) : null}
+            <View style={{ flex: 1, gap: 2, paddingBottom: isLast ? 2 : 12 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                <Text selectable style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
+                  {entry.title}
+                </Text>
+                {entry.time ? (
+                  <Text
+                    style={{
+                      color: theme.colors.foregroundMuted,
+                      fontSize: 11.5,
+                      fontFamily: MONO_FONT,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {entry.time}
+                  </Text>
+                ) : null}
+              </View>
+              {entry.detail ? (
+                <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17.5 }}>
+                  <InlineMarkdown text={entry.detail} theme={theme} />
+                </Text>
+              ) : null}
+            </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
@@ -591,6 +991,7 @@ export function Calendar({ props }: { props: Props }) {
   const { events } = parseEvents(props.events);
   const requested = parseMonth(props.month);
   const today = useMemo(() => localToday(new Date()), []);
+  const todayKey = useMemo(() => dayKey(today), [today]);
   const startMonth = useMemo(() => initialMonth(events, requested, today), [events, requested, today]);
   const [month, setMonth] = useState(startMonth);
 
@@ -606,10 +1007,10 @@ export function Calendar({ props }: { props: Props }) {
   return (
     <View
       style={{
-        borderRadius: 10,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
+        backgroundColor: withAlpha(theme.colors.foreground, 0.025),
         padding: 12,
         gap: 8,
       }}
@@ -618,42 +1019,58 @@ export function Calendar({ props }: { props: Props }) {
         <Text style={{ color: theme.colors.foreground, fontSize: 13.5, fontWeight: "600" }}>
           {monthKey(month)}
         </Text>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          <Pressable
+        <View style={{ flexDirection: "row", gap: 4 }}>
+          <ActionButton
+            variant="ghost"
+            size="xs"
+            icon="ChevronLeft"
+            accessibilityLabel="Previous month"
             onPress={() => setMonth((m) => addMonths(m, -1))}
-            style={{ padding: 4, borderRadius: 4, backgroundColor: theme.colors.surface1 }}
-          >
-            <Icon name="ChevronLeft" size={14} color={theme.colors.foreground} />
-          </Pressable>
-          <Pressable
+          />
+          <ActionButton
+            variant="ghost"
+            size="xs"
+            icon="ChevronRight"
+            accessibilityLabel="Next month"
             onPress={() => setMonth((m) => addMonths(m, 1))}
-            style={{ padding: 4, borderRadius: 4, backgroundColor: theme.colors.surface1 }}
-          >
-            <Icon name="ChevronRight" size={14} color={theme.colors.foreground} />
-          </Pressable>
+          />
         </View>
       </View>
       {weeks.map((week, wIdx) => (
         <View key={wIdx} style={{ flexDirection: "row", gap: 4 }}>
           {week.map((day, dIdx) => {
             const key = day === null ? "" : dayKey({ ...month, day });
+            const isToday = key !== "" && key === todayKey;
             const dayEvents = key ? byDay.get(key) ?? [] : [];
             return (
               <View
                 key={dIdx}
                 style={{
                   flex: 1,
-                  minHeight: 44,
-                  borderRadius: 6,
-                  padding: 4,
-                  backgroundColor: day === null ? "transparent" : theme.colors.surface1,
+                  minHeight: 46,
+                  borderRadius: RADIUS.sm,
+                  padding: 5,
+                  backgroundColor:
+                    day === null
+                      ? "transparent"
+                      : isToday
+                        ? tintSurface(theme.colors.accent, 0.1)
+                        : theme.colors.surface0,
                   borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: theme.colors.border,
+                  borderColor: isToday ? tintBorder(theme.colors.accent, 0.5) : theme.colors.border,
                   gap: 2,
                 }}
               >
                 {day !== null ? (
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 10.5 }}>{day}</Text>
+                  <Text
+                    style={{
+                      color: isToday ? theme.colors.accent : theme.colors.foregroundMuted,
+                      fontSize: 10.5,
+                      fontWeight: isToday ? "700" : "500",
+                    }}
+                  >
+                    {day}
+                  </Text>
                 ) : null}
                 {dayEvents.slice(0, 2).map((ev, eIdx) => (
                   <Text
@@ -687,11 +1104,11 @@ export function CalendarHeatmap({ props }: { props: Props }) {
 
   return (
     <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
           {label ?? "Activity"}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontVariant: ["tabular-nums"] }}>
           {formatNumber(stats.total)} total · {stats.active} active days
           {stats.peak ? ` · peak ${formatNumber(stats.peak.value)} (${dayLabel(stats.peak.day)})` : ""}
         </Text>
@@ -710,9 +1127,12 @@ export function CalendarHeatmap({ props }: { props: Props }) {
                     style={{
                       width: 11,
                       height: 11,
-                      borderRadius: 2,
-                      backgroundColor: active ? theme.colors.accent : theme.colors.surface2,
-                      opacity: active ? Math.max(0.25, Math.min(1, val / peakVal)) : 0.4,
+                      borderRadius: 2.5,
+                      backgroundColor: active
+                        ? tintSurface(theme.colors.accent, Math.max(0.25, Math.min(1, val / peakVal)))
+                        : theme.colors.surface0,
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: active ? "transparent" : theme.colors.border,
                     }}
                   />
                 );
@@ -738,127 +1158,110 @@ export function Tree({ props }: { props: Props }) {
   const rows = useMemo(() => visibleRows(roots, (id) => openSet.has(id)), [roots, openSet]);
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        paddingVertical: 6,
-      }}
-    >
-      {rows.map(({ item, depth }) => {
-        const isOpen = openSet.has(item.id);
-        return (
-          <Pressable
-            key={item.id}
-            onPress={() => {
-              if (!item.folder) return;
-              setOpenIds((prev) =>
-                prev.includes(item.id) ? prev.filter((x) => x !== item.id) : [...prev, item.id],
-              );
-            }}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              paddingLeft: 10 + depth * 16,
-              paddingRight: 10,
-              paddingVertical: 5,
-              gap: 8,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-              <Icon
-                name={item.folder ? (isOpen ? "FolderOpen" : "Folder") : "FileText"}
-                size={13}
-                color={item.folder ? theme.colors.accent : theme.colors.foregroundMuted}
-              />
-              <Text selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
-                {item.label}
-              </Text>
-            </View>
-            {item.note !== null ? (
-              isNode(item.note) ? (
-                <RenderNode node={item.note} />
-              ) : (
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-                  {text(item.note)}
+    <CodeWell title="files" icon="Folder" theme={theme}>
+      <View style={{ paddingVertical: 5 }}>
+        {rows.map(({ item, depth }) => {
+          const isOpen = openSet.has(item.id);
+          const content = (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingLeft: 10 + depth * 16,
+                paddingRight: 11,
+                paddingVertical: 5,
+                gap: 8,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                {item.folder ? (
+                  <Icon
+                    name={isOpen ? "ChevronDown" : "ChevronRight"}
+                    size={12}
+                    color={theme.colors.foregroundMuted}
+                  />
+                ) : (
+                  <View style={{ width: 12 }} />
+                )}
+                <Icon
+                  name={item.folder ? (isOpen ? "FolderOpen" : "Folder") : "FileText"}
+                  size={13}
+                  color={item.folder ? theme.colors.accent : theme.colors.foregroundMuted}
+                />
+                <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO_FONT, fontSize: 12 }}>
+                  {item.label}
                 </Text>
-              )
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
+              </View>
+              {item.note !== null ? (
+                isNode(item.note) ? (
+                  <RenderNode node={item.note} />
+                ) : (
+                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{text(item.note)}</Text>
+                )
+              ) : null}
+            </View>
+          );
+
+          return item.folder ? (
+            <InteractiveRow
+              key={item.id}
+              onPress={() => {
+                setOpenIds((prev) =>
+                  prev.includes(item.id) ? prev.filter((x) => x !== item.id) : [...prev, item.id],
+                );
+              }}
+            >
+              {content}
+            </InteractiveRow>
+          ) : (
+            <View key={item.id}>{content}</View>
+          );
+        })}
+      </View>
+    </CodeWell>
   );
 }
 
-const PROSE_LANGUAGES = new Set(["markdown", "md", "text", "txt"]);
+const PROSE_LANGUAGES = new Set(["markdown", "md", "text", "txt", "plain"]);
 
 export function Code({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
-  const toast = useToast();
+  const { theme, compact } = useUiRuntime();
   const code = text(props.code);
   const language = optionalText(props.language);
-  const wrap = language !== null && PROSE_LANGUAGES.has(language.toLowerCase());
-  const codeText = (
-    <Text
-      selectable
-      style={{
-        color: theme.colors.foreground,
-        fontFamily: "monospace",
-        fontSize: 12,
-        lineHeight: 18,
-      }}
-    >
-      {code}
-    </Text>
-  );
+  const isProse = language !== null && PROSE_LANGUAGES.has(language.toLowerCase());
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const wrap = isProse || (wrapOverride ?? compact);
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
+    <CodeWell
+      title={language ?? "code"}
+      icon="Code"
+      copyValue={code}
+      headerRight={
+        !isProse ? (
+          <ActionButton
+            variant="ghost"
+            size="xs"
+            label={wrap ? "Scroll" : "Wrap"}
+            onPress={() => setWrapOverride(!wrap)}
+          />
+        ) : null
+      }
+      theme={theme}
     >
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.border,
-        }}
-      >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
-          {language ?? "code"}
-        </Text>
-        <Pressable
-          onPress={() => {
-            void copyText(code).then(
-              () => toast.show("Copied", { variant: "success" }),
-              () => toast.error("Could not copy"),
-            );
-          }}
-        >
-          <Icon name="Copy" size={13} color={theme.colors.foregroundMuted} />
-        </Pressable>
-      </View>
       {wrap ? (
-        <View style={{ padding: 10 }}>{codeText}</View>
+        <View style={{ padding: 12 }}>
+          <HighlightedCodeText code={code} theme={theme} plain={isProse} />
+        </View>
       ) : (
-        <ScrollView horizontal>
-          <View style={{ padding: 10 }}>{codeText}</View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+          <View style={{ padding: 12 }}>
+            <HighlightedCodeText code={code} theme={theme} />
+          </View>
         </ScrollView>
       )}
-    </View>
+    </CodeWell>
   );
 }
 
@@ -868,65 +1271,48 @@ export function Snippet({ props }: { props: Props }) {
   const from = finiteNumber(props.from) ?? 1;
   const code = text(props.code);
   const lines = code.split("\n");
+  const startLine = Math.round(from);
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
+    <CodeWell
+      title={`${filePath}:${startLine}`}
+      icon="FileText"
+      copyValue={code}
+      onHeaderPress={openFile ? () => void openFile(filePath, startLine) : undefined}
+      theme={theme}
     >
-      <Pressable
-        onPress={() => {
-          if (openFile) void openFile(filePath, Math.round(from));
-        }}
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.border,
-        }}
-      >
-        <Text style={{ color: theme.colors.accent, fontSize: 11.5, fontFamily: "monospace" }}>
-          {filePath}:{Math.round(from)}
-        </Text>
-      </Pressable>
       <ScrollView horizontal>
-        <View style={{ padding: 10, gap: 1 }}>
+        <View style={{ paddingVertical: 8, minWidth: "100%" }}>
           {lines.map((line, idx) => (
-            <View key={idx} style={{ flexDirection: "row", gap: 10 }}>
-              <Text
+            <View key={idx} style={{ flexDirection: "row", paddingRight: 12 }}>
+              <View
                 style={{
-                  width: 34,
-                  textAlign: "right",
-                  color: theme.colors.foregroundMuted,
-                  fontFamily: "monospace",
-                  fontSize: 11.5,
+                  width: 44,
+                  paddingRight: 10,
+                  marginRight: 10,
+                  borderRightWidth: StyleSheet.hairlineWidth,
+                  borderRightColor: theme.colors.border,
+                  alignItems: "flex-end",
                 }}
               >
-                {Math.round(from) + idx}
-              </Text>
-              <Text
-                selectable
-                style={{
-                  color: theme.colors.foreground,
-                  fontFamily: "monospace",
-                  fontSize: 12,
-                }}
-              >
-                {line}
-              </Text>
+                <Text
+                  style={{
+                    color: withAlpha(theme.colors.foregroundMuted, 0.65),
+                    fontFamily: MONO_FONT,
+                    fontSize: 11,
+                    lineHeight: 18.5,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {startLine + idx}
+                </Text>
+              </View>
+              <HighlightedCodeText code={line || " "} theme={theme} />
             </View>
           ))}
         </View>
       </ScrollView>
-    </View>
+    </CodeWell>
   );
 }
 
@@ -934,54 +1320,84 @@ export function Diff({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
   const patch = text(props.patch);
   const lines = patch.split("\n");
+  let additions = 0;
+  let deletions = 0;
+  for (const line of lines) {
+    if (line.startsWith("+") && !line.startsWith("+++")) additions++;
+    else if (line.startsWith("-") && !line.startsWith("---")) deletions++;
+  }
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
+    <CodeWell
+      title="diff"
+      icon="GitBranch"
+      copyValue={patch}
+      headerRight={
+        additions > 0 || deletions > 0 ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {additions > 0 ? (
+              <Text style={{ color: theme.colors.statusSuccess, fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: "600" }}>
+                +{additions}
+              </Text>
+            ) : null}
+            {deletions > 0 ? (
+              <Text style={{ color: theme.colors.statusDanger, fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: "600" }}>
+                −{deletions}
+              </Text>
+            ) : null}
+          </View>
+        ) : null
+      }
+      theme={theme}
     >
       <ScrollView horizontal>
-        <View style={{ paddingVertical: 8, minWidth: "100%" }}>
+        <View style={{ paddingVertical: 6, minWidth: "100%" }}>
           {lines.map((line, idx) => {
             const added = line.startsWith("+") && !line.startsWith("+++");
             const removed = line.startsWith("-") && !line.startsWith("---");
             const hunk = line.startsWith("@@");
+            const meta = line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ");
             const color = added
               ? theme.colors.statusSuccess
               : removed
                 ? theme.colors.statusDanger
                 : hunk
                   ? theme.colors.accent
-                  : theme.colors.foreground;
+                  : meta
+                    ? theme.colors.foregroundMuted
+                    : theme.colors.foreground;
+            const bg = added
+              ? tintSurface(theme.colors.statusSuccess, 0.12)
+              : removed
+                ? tintSurface(theme.colors.statusDanger, 0.12)
+                : hunk
+                  ? tintSurface(theme.colors.accent, 0.09)
+                  : "transparent";
             return (
               <View
                 key={idx}
                 style={{
-                  paddingHorizontal: 10,
+                  paddingHorizontal: 11,
                   paddingVertical: 1,
+                  backgroundColor: bg,
                 }}
               >
                 <Text
                   selectable
                   style={{
                     color,
-                    fontFamily: "monospace",
+                    fontFamily: MONO_FONT,
                     fontSize: 12,
-                    lineHeight: 17,
+                    lineHeight: 18,
                   }}
                 >
-                  {line}
+                  {line || " "}
                 </Text>
               </View>
             );
           })}
         </View>
       </ScrollView>
-    </View>
+    </CodeWell>
   );
 }

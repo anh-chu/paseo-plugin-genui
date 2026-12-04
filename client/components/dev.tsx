@@ -1,4 +1,4 @@
-import { Icon, TextInput, copyText as copyToClipboard, useToast } from "@getpaseo/plugin/client/react-native";
+import { Icon, TextInput } from "@getpaseo/plugin/client/react-native";
 import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import { InlineMarkdown } from "../markdown";
 import React, { useMemo, useState } from "react";
@@ -17,8 +17,15 @@ import {
   findingLocation,
   fixAllMessage,
   fixThisMessage,
+  hasLifecycle,
+  needsFix,
   readFindings,
   severityLabel,
+  sortFindings,
+  statusCounts,
+  verdictHeadline,
+  type Finding,
+  type FindingStatus,
 } from "../../shared/core/findings";
 import { readLogs, type LogLevel } from "../../shared/core/logs";
 import { formatAmount, formatMs, formatPercent as formatPerfPercent } from "../../shared/core/perf-units";
@@ -34,18 +41,34 @@ import {
   sizeText,
   visibleRows as visibleJsonRows,
 } from "../../shared/logic/json-logic";
-import { finiteNumber, optionalText, text, type Props } from "../../shared/logic/values";
+import { finiteNumber, optionalText, text, type Props, type Tone } from "../../shared/logic/values";
 import { ErrorLine } from "../node-renderer";
 import { propsKey, toneColor, usePersistedState, useUiRuntime } from "../runtime";
+import {
+  ActionButton,
+  CodeWell,
+  InteractiveRow,
+  ListFrame,
+  MONO_FONT,
+  RADIUS,
+  SectionLabel,
+  SegmentedToggle,
+  StatusPill,
+  tintBorder,
+  tintSurface,
+  withAlpha,
+} from "./design";
 import { useItemFeedback } from "./feedback";
 
 export function Logs({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, compact } = useUiRuntime();
   const parsed = useMemo(() => readLogs(props.output), [props.output]);
   const command = optionalText(props.command);
   const exit = finiteNumber(props.exit);
   const [query, setQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState<LogLevel | "all">("all");
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const wrap = wrapOverride ?? compact;
 
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const { output } = parsed;
@@ -60,120 +83,139 @@ export function Logs({ props }: { props: Props }) {
   }, [output.lines, levelFilter, query]);
 
   const shown = filtered.slice(-150);
+  const rawText = useMemo(() => output.lines.map((l) => l.text).join("\n"), [output.lines]);
+
+  const logBody = (
+    <View style={{ paddingVertical: 8, width: wrap ? "100%" : undefined, minWidth: "100%" }}>
+      {shown.map((line) => {
+        const isErr = line.level === "error" || line.level === "fatal";
+        const isWarn = line.level === "warn";
+        const color = isErr
+          ? theme.colors.statusDanger
+          : isWarn
+            ? theme.colors.statusWarning
+            : theme.colors.foreground;
+        const rowBg = isErr
+          ? tintSurface(theme.colors.statusDanger, 0.09)
+          : isWarn
+            ? tintSurface(theme.colors.statusWarning, 0.08)
+            : "transparent";
+        return (
+          <View
+            key={line.number}
+            style={{ flexDirection: "row", paddingRight: 12, paddingVertical: 1, backgroundColor: rowBg }}
+          >
+            <View
+              style={{
+                width: 42,
+                paddingRight: 9,
+                marginRight: 9,
+                borderRightWidth: StyleSheet.hairlineWidth,
+                borderRightColor: theme.colors.border,
+                alignItems: "flex-end",
+              }}
+            >
+              <Text
+                style={{
+                  color: withAlpha(theme.colors.foregroundMuted, 0.65),
+                  fontFamily: MONO_FONT,
+                  fontSize: 11,
+                  lineHeight: 17.5,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {line.number}
+              </Text>
+            </View>
+            <Text
+              selectable
+              style={{
+                color,
+                fontFamily: MONO_FONT,
+                fontSize: 11.5,
+                lineHeight: 17.5,
+                flex: wrap ? 1 : undefined,
+              }}
+            >
+              {line.text}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
+    <CodeWell
+      icon="Terminal"
+      title={command ? `$ ${command}` : `${output.lines.length} lines`}
+      copyValue={rawText}
+      headerRight={
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          {exit !== null ? (
+            <StatusPill
+              label={`exit ${exit}`}
+              tone={exit === 0 ? "good" : "bad"}
+              dot={false}
+              compact
+            />
+          ) : null}
+          <ActionButton
+            variant="ghost"
+            size="xs"
+            label={wrap ? "Scroll" : "Wrap"}
+            onPress={() => setWrapOverride(!wrap)}
+          />
+        </View>
+      }
+      theme={theme}
     >
       <View
         style={{
           flexDirection: "row",
           flexWrap: "wrap",
-          justifyContent: "space-between",
           alignItems: "center",
-          gap: 8,
-          paddingHorizontal: 10,
-          paddingVertical: 7,
+          gap: 7,
+          paddingHorizontal: 11,
+          paddingVertical: 6,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.border,
+          backgroundColor: withAlpha(theme.colors.foreground, 0.02),
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          {command ? (
-            <Text style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
-              $ {command}
-            </Text>
-          ) : (
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-              {output.lines.length} lines
-            </Text>
-          )}
-          {exit !== null ? (
-            <Text
-              style={{
-                color: exit === 0 ? theme.colors.statusSuccess : theme.colors.statusDanger,
-                fontSize: 11.5,
-                fontWeight: "600",
-              }}
-            >
-              exit {exit}
-            </Text>
-          ) : null}
-        </View>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          {(["all", "error", "warn", "info"] as const).map((lvl) => (
-            <Pressable
-              key={lvl}
-              onPress={() => setLevelFilter(lvl)}
-              style={{
-                paddingHorizontal: 6,
-                paddingVertical: 2,
-                borderRadius: 4,
-                backgroundColor: levelFilter === lvl ? theme.colors.accent : theme.colors.surface1,
-              }}
-            >
-              <Text
-                style={{
-                  color: levelFilter === lvl ? theme.colors.accentForeground : theme.colors.foregroundMuted,
-                  fontSize: 11,
-                }}
-              >
-                {lvl}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
-      <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border }}>
+        <Icon name="Search" size={12.5} color={theme.colors.foregroundMuted} />
         <TextInput
           value={query}
           onChangeText={setQuery}
           placeholder="Filter logs…"
-          placeholderTextColor={theme.colors.foregroundMuted}
+          placeholderTextColor={withAlpha(theme.colors.foregroundMuted, 0.7)}
           style={{
+            flex: 1,
+            minWidth: 100,
             color: theme.colors.foreground,
             fontSize: 12,
             paddingVertical: 2,
           }}
         />
+        <SegmentedToggle<LogLevel | "all">
+          value={levelFilter}
+          options={[
+            { value: "all", label: "all" },
+            { value: "error", label: "error" },
+            { value: "warn", label: "warn" },
+            { value: "info", label: "info" },
+          ]}
+          onChange={setLevelFilter}
+        />
       </View>
-      <ScrollView horizontal>
-        <View style={{ padding: 10, gap: 2 }}>
-          {shown.map((line) => {
-            const color =
-              line.level === "error" || line.level === "fatal"
-                ? theme.colors.statusDanger
-                : line.level === "warn"
-                  ? theme.colors.statusWarning
-                  : theme.colors.foreground;
-            return (
-              <View key={line.number} style={{ flexDirection: "row", gap: 8 }}>
-                <Text
-                  style={{
-                    width: 34,
-                    textAlign: "right",
-                    color: theme.colors.foregroundMuted,
-                    fontFamily: "monospace",
-                    fontSize: 11,
-                  }}
-                >
-                  {line.number}
-                </Text>
-                <Text selectable style={{ color, fontFamily: "monospace", fontSize: 11.5 }}>
-                  {line.text}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
-      </ScrollView>
-    </View>
+      {wrap ? (
+        logBody
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+          {logBody}
+        </ScrollView>
+      )}
+    </CodeWell>
   );
 }
 
@@ -185,58 +227,116 @@ export function StackTrace({ props }: { props: Props }) {
   const { trace } = parsed;
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.statusDanger,
-        backgroundColor: theme.colors.surface2,
-        padding: 12,
-        gap: 10,
-      }}
+    <CodeWell
+      icon="AlertTriangle"
+      title={title ?? "Stack trace"}
+      accentColor={theme.colors.statusDanger}
+      theme={theme}
     >
-      {title ? (
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>{title}</Text>
-      ) : null}
-      {trace.sections.map((sec, sIdx) => (
-        <View key={sIdx} style={{ gap: 6 }}>
-          <Text selectable style={{ color: theme.colors.statusDanger, fontSize: 13, fontWeight: "700", fontFamily: "monospace" }}>
-            {sec.type ? `${sec.type}: ${sec.message}` : sec.message}
-          </Text>
-          <View style={{ gap: 4 }}>
-            {sec.frames.slice(0, 12).map((frame, fIdx) => {
-              const path = sourcePath(frame);
-              return (
-                <Pressable
-                  key={fIdx}
-                  onPress={() => {
-                    if (path && openFile) void openFile(path, frame.location?.line ?? undefined);
-                  }}
-                  style={{
-                    paddingHorizontal: 8,
-                    paddingVertical: 4,
-                    borderRadius: 4,
-                    backgroundColor: frame.app ? theme.colors.surface1 : "transparent",
-                  }}
-                >
+      <View style={{ padding: 12, gap: 10 }}>
+        {trace.sections.map((sec, sIdx) => (
+          <View key={sIdx} style={{ gap: 6 }}>
+            <Text
+              selectable
+              style={{
+                color: theme.colors.statusDanger,
+                fontSize: 12.5,
+                fontWeight: "700",
+                fontFamily: MONO_FONT,
+                lineHeight: 18,
+              }}
+            >
+              {sec.type ? `${sec.type}: ${sec.message}` : sec.message}
+            </Text>
+            <View style={{ gap: 2 }}>
+              {sec.frames.slice(0, 12).map((frame, fIdx) => {
+                const path = sourcePath(frame);
+                const clickable = Boolean(path && openFile);
+                const frameText = (
                   <Text
                     selectable
                     style={{
                       color: frame.app ? theme.colors.foreground : theme.colors.foregroundMuted,
-                      fontFamily: "monospace",
+                      fontFamily: MONO_FONT,
                       fontSize: 11.5,
+                      lineHeight: 17,
                     }}
                   >
                     {frame.text}
                   </Text>
-                </Pressable>
-              );
-            })}
+                );
+                return clickable ? (
+                  <InteractiveRow
+                    key={fIdx}
+                    onPress={() => {
+                      if (path && openFile) void openFile(path, frame.location?.line ?? undefined);
+                    }}
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: RADIUS.xs,
+                      backgroundColor: frame.app ? withAlpha(theme.colors.foreground, 0.04) : "transparent",
+                    }}
+                  >
+                    {frameText}
+                  </InteractiveRow>
+                ) : (
+                  <View
+                    key={fIdx}
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: RADIUS.xs,
+                      backgroundColor: frame.app ? withAlpha(theme.colors.foreground, 0.04) : "transparent",
+                    }}
+                  >
+                    {frameText}
+                  </View>
+                );
+              })}
+            </View>
           </View>
-        </View>
-      ))}
-    </View>
+        ))}
+      </View>
+    </CodeWell>
   );
+}
+
+function findingStatusBadge(
+  item: Finding,
+  lifecycle: boolean,
+): { readonly label: string; readonly tone: Tone; readonly icon?: string } | null {
+  const status: FindingStatus | null = item.status ?? (lifecycle ? "open" : null);
+  if (status === null) return null;
+  switch (status) {
+    case "open":
+      return { label: "Open", tone: "warn" };
+    case "deferred":
+      return { label: item.owner ? `Deferred · ${item.owner}` : "Deferred", tone: "info" };
+    case "fixed":
+      return { label: item.revision ? `Fixed · ${item.revision}` : "Fixed", tone: "good", icon: "Check" };
+    case "confirmed":
+      return { label: item.revision ? `Confirmed · ${item.revision}` : "Confirmed", tone: "good", icon: "CircleCheck" };
+    case "rejected":
+      return { label: "Rejected", tone: "neutral" };
+    case "wontfix":
+      return { label: "Won't fix", tone: "neutral" };
+  }
+}
+
+function statusSummaryTone(status: FindingStatus): Tone {
+  switch (status) {
+    case "open":
+      return "warn";
+    case "deferred":
+      return "info";
+    case "fixed":
+    case "confirmed":
+      return "good";
+    case "rejected":
+    case "wontfix":
+      return "neutral";
+  }
 }
 
 export function Findings({ props }: { props: Props }) {
@@ -249,101 +349,222 @@ export function Findings({ props }: { props: Props }) {
   });
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const { report } = parsed;
+  const lifecycle = hasLifecycle(report.findings);
+  const verdict = verdictHeadline(report);
+  const counts = statusCounts(report.findings);
+  const sorted = sortFindings(report.findings);
+  const indexOfItem = new Map(report.findings.map((item, index) => [item, index]));
+  const openFindings = sorted.filter(needsFix);
+  const heading =
+    title ??
+    (report.review?.subject
+      ? `${report.review.subject} review`
+      : `${report.findings.length} finding${report.findings.length === 1 ? "" : "s"}`);
 
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
-          {title ?? `${report.findings.length} finding${report.findings.length === 1 ? "" : "s"}`}
-        </Text>
-        {report.findings.length > 1 ? (
-          <Pressable
-            onPress={() => {
-              const msg = fixAllMessage(report.findings, report.scale);
-              if (msg) void run([{ kind: "action", type: "send", text: msg }]);
-            }}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 4,
-              borderRadius: 6,
-              backgroundColor: theme.colors.accent,
-            }}
-          >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 11.5, fontWeight: "600" }}>
-              Fix all
-            </Text>
-          </Pressable>
+    <View style={{ gap: 10 }}>
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: 13.5, fontWeight: "600", flex: 1 }}>
+            {heading}
+          </Text>
+          {openFindings.length > 1 ? (
+            <ActionButton
+              variant="primary"
+              size="sm"
+              label={openFindings.length < report.findings.length ? `Fix all ${openFindings.length} open` : "Fix all"}
+              onPress={() => {
+                const msg = fixAllMessage(report.findings, report.scale, undefined, report.review?.subject ?? null);
+                if (msg) void run([{ kind: "action", type: "send", text: msg }]);
+              }}
+            />
+          ) : null}
+        </View>
+        {verdict || counts.length > 0 ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+            {verdict ? <StatusPill label={verdict.text} tone={verdict.tone} compact /> : null}
+            {!verdict
+              ? counts.map((entry) => (
+                  <StatusPill
+                    key={entry.status}
+                    label={
+                      entry.status === "fixed" && !report.review
+                        ? `${entry.count} fixed`
+                        : entry.text
+                    }
+                    tone={statusSummaryTone(entry.status)}
+                    icon={entry.status === "fixed" ? "Check" : entry.status === "confirmed" ? "CircleCheck" : undefined}
+                    dot={entry.status !== "fixed" && entry.status !== "confirmed"}
+                    compact
+                  />
+                ))
+              : null}
+          </View>
         ) : null}
       </View>
-      {report.findings.map((item, idx) => {
-        const loc = findingLocation(item);
-        const original = { title: item.title, detail: item.detail ?? "" };
-        const shown = feedback.fields(idx, original);
-        const sevColor =
-          item.severity === "critical" || item.severity === "high"
-            ? theme.colors.statusDanger
-            : item.severity === "medium"
-              ? theme.colors.statusWarning
-              : theme.colors.accent;
-        return (
-          <View
-            key={idx}
-            style={{
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface2,
-              padding: 10,
-              gap: 6,
-            }}
-          >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-              <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
-                {shown.title}
-              </Text>
-              <Text style={{ color: sevColor, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
-                {severityLabel(item.severity, report.scale)}
-              </Text>
+      <View style={{ gap: 8 }}>
+        {sorted.map((item, sortedIdx) => {
+          const idx = indexOfItem.get(item) ?? sortedIdx;
+          const loc = findingLocation(item);
+          const original = { title: item.title, detail: item.detail ?? "" };
+          const shown = feedback.fields(idx, original);
+          const actionable = needsFix(item);
+          const isFixed = item.status === "fixed" || item.status === "confirmed";
+          const statusBadge = findingStatusBadge(item, lifecycle);
+          const sevTone: Tone =
+            item.severity === "critical" || item.severity === "high"
+              ? "bad"
+              : item.severity === "medium"
+                ? "warn"
+                : "info";
+          const sevColor = toneColor(theme, sevTone);
+          const accentBorderColor = isFixed
+            ? theme.colors.statusSuccess
+            : actionable
+              ? sevColor
+              : theme.colors.border;
+          const fixLabel = isFixed ? "Fix applied" : actionable ? "Suggested fix" : "Proposed fix";
+          return (
+            <View
+              key={idx}
+              style={{
+                borderRadius: RADIUS.lg,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: theme.colors.border,
+                borderLeftWidth: 3,
+                borderLeftColor: accentBorderColor,
+                backgroundColor: withAlpha(theme.colors.foreground, isFixed ? 0.018 : 0.025),
+                padding: 11,
+                gap: 7,
+              }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
+                  {shown.title}
+                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {statusBadge ? (
+                    <StatusPill
+                      label={statusBadge.label}
+                      tone={statusBadge.tone}
+                      icon={statusBadge.icon}
+                      dot={!statusBadge.icon}
+                      compact
+                    />
+                  ) : null}
+                  <StatusPill
+                    label={severityLabel(item.severity, report.scale)}
+                    tone={actionable ? sevTone : "neutral"}
+                    dot={actionable}
+                    compact
+                  />
+                </View>
+              </View>
+              {loc ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    if (item.file && openFile) void openFile(item.file, item.line ?? undefined);
+                  }}
+                  style={(s) => ({
+                    alignSelf: "flex-start",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                    opacity: s.pressed ? 0.7 : 1,
+                  })}
+                >
+                  <Icon name="FileText" size={12} color={theme.colors.accent} />
+                  <Text style={{ color: theme.colors.accent, fontFamily: MONO_FONT, fontSize: 11.5 }}>{loc}</Text>
+                </Pressable>
+              ) : null}
+              {shown.detail ? (
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5, lineHeight: 18 }}>
+                  <InlineMarkdown text={shown.detail} theme={theme} />
+                </Text>
+              ) : null}
+              {item.evidence ? (
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17.5 }}>
+                  <InlineMarkdown text={item.evidence} theme={theme} />
+                </Text>
+              ) : null}
+              {item.fix ? (
+                item.fix.kind === "proposal" ? (
+                  <View
+                    style={{
+                      borderRadius: RADIUS.md,
+                      paddingHorizontal: 9,
+                      paddingVertical: 7,
+                      backgroundColor: isFixed
+                        ? tintSurface(theme.colors.statusSuccess, 0.08)
+                        : withAlpha(theme.colors.foreground, 0.035),
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: isFixed
+                        ? tintBorder(theme.colors.statusSuccess, 0.3)
+                        : theme.colors.border,
+                      gap: 2,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: isFixed ? theme.colors.statusSuccess : theme.colors.foregroundMuted,
+                        fontSize: 11,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {fixLabel}
+                    </Text>
+                    <Text style={{ color: theme.colors.foreground, fontSize: 12, lineHeight: 17.5 }}>
+                      <InlineMarkdown text={item.fix.text} theme={theme} />
+                    </Text>
+                  </View>
+                ) : item.fix.kind === "patch" || item.fix.kind === "code" ? (
+                  <CodeWell
+                    title={item.fix.kind === "patch" ? "Patch" : fixLabel}
+                    copyValue={item.fix.kind === "patch" ? item.fix.patch : item.fix.code}
+                  >
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <Text
+                        selectable
+                        style={{
+                          padding: 10,
+                          color: theme.colors.foreground,
+                          fontFamily: MONO_FONT,
+                          fontSize: 11.5,
+                          lineHeight: 17,
+                        }}
+                      >
+                        {item.fix.kind === "patch" ? item.fix.patch : item.fix.code}
+                      </Text>
+                    </ScrollView>
+                  </CodeWell>
+                ) : null
+              ) : null}
+              {item.note ? (
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, fontStyle: "italic" }}>
+                  <InlineMarkdown text={item.note} theme={theme} />
+                </Text>
+              ) : null}
+              {feedback.controls(
+                idx,
+                `finding "${item.title}"`,
+                original,
+                actionable ? (
+                  <ActionButton
+                    variant="outline"
+                    size="xs"
+                    label="Fix this"
+                    onPress={() => {
+                      const msg = fixThisMessage(item);
+                      void run([{ kind: "action", type: "send", text: msg }]);
+                    }}
+                  />
+                ) : undefined,
+              )}
             </View>
-            {loc ? (
-              <Pressable
-                onPress={() => {
-                  if (item.file && openFile) void openFile(item.file, item.line ?? undefined);
-                }}
-              >
-                <Text style={{ color: theme.colors.accent, fontFamily: "monospace", fontSize: 11.5 }}>
-                  {loc}
-                </Text>
-              </Pressable>
-            ) : null}
-            {shown.detail ? (
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}><InlineMarkdown text={shown.detail} theme={theme} /></Text>
-            ) : null}
-            {feedback.controls(
-              idx,
-              `finding "${item.title}"`,
-              original,
-              <Pressable
-                onPress={() => {
-                  const msg = fixThisMessage(item);
-                  void run([{ kind: "action", type: "send", text: msg }]);
-                }}
-                style={{
-                  alignSelf: "flex-start",
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  borderRadius: 6,
-                  backgroundColor: theme.colors.surface1,
-                }}
-              >
-                <Text style={{ color: theme.colors.foreground, fontSize: 11.5, fontWeight: "500" }}>
-                  Fix this
-                </Text>
-              </Pressable>,
-            )}
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -357,31 +578,19 @@ export function Coverage({ props }: { props: Props }) {
   const totalPct = covPercent(totalRatio);
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 9 }}>
       {totalPct !== null ? (
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
             Total {report.unit} coverage
           </Text>
-          <Text
-            style={{
-              color: toneColor(theme, coverageTone(totalPct)),
-              fontSize: 15,
-              fontWeight: "700",
-            }}
-          >
-            {formatCovPercent(totalPct)} ({totalRatio?.covered}/{totalRatio?.total})
-          </Text>
+          <StatusPill
+            label={`${formatCovPercent(totalPct)} (${totalRatio?.covered}/${totalRatio?.total})`}
+            tone={coverageTone(totalPct)}
+          />
         </View>
       ) : null}
-      <View
-        style={{
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          overflow: "hidden",
-        }}
-      >
+      <ListFrame>
         {report.files.slice(0, 25).map((file, idx) => {
           const ratio = headline(file, report.unit);
           const pct = covPercent(ratio) ?? 0;
@@ -389,30 +598,28 @@ export function Coverage({ props }: { props: Props }) {
             <View
               key={file.path}
               style={{
-                paddingHorizontal: 10,
+                paddingHorizontal: 11,
                 paddingVertical: 8,
                 borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                 borderTopColor: theme.colors.border,
                 gap: 3,
               }}
             >
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                <Text style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12, flex: 1 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <Text style={{ color: theme.colors.foreground, fontFamily: MONO_FONT, fontSize: 12, flex: 1 }}>
                   {file.path}
                 </Text>
-                <Text style={{ color: toneColor(theme, coverageTone(pct)), fontSize: 12, fontWeight: "600" }}>
-                  {formatCovPercent(pct)}
-                </Text>
+                <StatusPill label={formatCovPercent(pct)} tone={coverageTone(pct)} dot={false} compact />
               </View>
               {file.uncovered && file.uncovered.length > 0 ? (
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: MONO_FONT }}>
                   Uncovered lines: {file.uncovered.slice(0, 6).map(rangeLabel).join(", ")}
                 </Text>
               ) : null}
             </View>
           );
         })}
-      </View>
+      </ListFrame>
     </View>
   );
 }
@@ -425,75 +632,65 @@ export function Dependencies({ props }: { props: Props }) {
   const groups = groupOutdated(report.outdated);
 
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       {report.vulnerable.length > 0 ? (
         <View style={{ gap: 6 }}>
-          <Text style={{ color: theme.colors.statusDanger, fontSize: 12.5, fontWeight: "600" }}>
-            Vulnerabilities ({report.vulnerable.length})
-          </Text>
-          {report.vulnerable.map((v, idx) => (
-            <View
-              key={idx}
-              style={{
-                padding: 8,
-                borderRadius: 6,
-                backgroundColor: theme.colors.surface2,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: theme.colors.statusDanger,
-                gap: 2,
-              }}
-            >
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <Text style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12, fontWeight: "600" }}>
-                  {v.name}
-                </Text>
-                <Text style={{ color: theme.colors.statusDanger, fontSize: 11, fontWeight: "700" }}>
-                  {v.severity}
-                </Text>
+          <SectionLabel>Vulnerabilities ({report.vulnerable.length})</SectionLabel>
+          <View style={{ gap: 6 }}>
+            {report.vulnerable.map((v, idx) => (
+              <View
+                key={idx}
+                style={{
+                  padding: 10,
+                  borderRadius: RADIUS.md,
+                  backgroundColor: tintSurface(theme.colors.statusDanger, 0.07),
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: tintBorder(theme.colors.statusDanger, 0.32),
+                  borderLeftWidth: 3,
+                  borderLeftColor: theme.colors.statusDanger,
+                  gap: 3,
+                }}
+              >
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <Text style={{ color: theme.colors.foreground, fontFamily: MONO_FONT, fontSize: 12, fontWeight: "600" }}>
+                    {v.name}
+                  </Text>
+                  <StatusPill label={v.severity} tone="bad" compact />
+                </View>
+                {v.advisories[0]?.title ? (
+                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{v.advisories[0].title}</Text>
+                ) : null}
               </View>
-              {v.advisories[0]?.title ? (
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-                  {v.advisories[0].title}
-                </Text>
-              ) : null}
-            </View>
-          ))}
+            ))}
+          </View>
         </View>
       ) : null}
       {groups.map((group) => (
-        <View key={group.key} style={{ gap: 4 }}>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "600", textTransform: "uppercase" }}>
+        <View key={group.key} style={{ gap: 6 }}>
+          <SectionLabel>
             {group.key} updates ({group.packages.length})
-          </Text>
-          <View
-            style={{
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              overflow: "hidden",
-            }}
-          >
+          </SectionLabel>
+          <ListFrame>
             {group.packages.map((pkg, idx) => (
               <View
                 key={pkg.name}
                 style={{
                   flexDirection: "row",
                   justifyContent: "space-between",
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
+                  alignItems: "center",
+                  paddingHorizontal: 11,
+                  paddingVertical: 8,
                   borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                   borderTopColor: theme.colors.border,
                 }}
               >
-                <Text style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
-                  {pkg.name}
-                </Text>
-                <Text style={{ color: theme.colors.foregroundMuted, fontFamily: "monospace", fontSize: 12 }}>
-                  {pkg.current} → <Text style={{ color: theme.colors.accent }}>{pkg.latest}</Text>
+                <Text style={{ color: theme.colors.foreground, fontFamily: MONO_FONT, fontSize: 12 }}>{pkg.name}</Text>
+                <Text style={{ color: theme.colors.foregroundMuted, fontFamily: MONO_FONT, fontSize: 12 }}>
+                  {pkg.current} → <Text style={{ color: theme.colors.accent, fontWeight: "600" }}>{pkg.latest}</Text>
                 </Text>
               </View>
             ))}
-          </View>
+          </ListFrame>
         </View>
       ))}
     </View>
@@ -507,40 +704,57 @@ export function Pipeline({ props }: { props: Props }) {
   const { run } = parsed;
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        padding: 10,
-        gap: 8,
-      }}
-    >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+    <ListFrame>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 9,
+          backgroundColor: withAlpha(theme.colors.surface2, 0.7),
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.colors.border,
+        }}
+      >
+        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
           {run.title ?? run.name ?? "Pipeline"}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-          {jobCountsText(run.counts)}
-        </Text>
+        <StatusPill label={jobCountsText(run.counts)} tone="neutral" dot={false} compact />
       </View>
       {run.stages.map((stage, sIdx) => (
-        <View key={sIdx} style={{ gap: 4 }}>
+        <View key={sIdx}>
           {stage.name ? (
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "600" }}>
-              {stage.name}
-            </Text>
+            <View
+              style={{
+                paddingHorizontal: 12,
+                paddingTop: 9,
+                paddingBottom: 4,
+                borderTopWidth: sIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+              }}
+            >
+              <SectionLabel>{stage.name}</SectionLabel>
+            </View>
           ) : null}
           {stage.jobs.map((job, jIdx) => {
-            const color =
+            const jobTone: Tone =
               job.status === "success"
-                ? theme.colors.statusSuccess
+                ? "good"
                 : job.status === "failure"
-                  ? theme.colors.statusDanger
+                  ? "bad"
                   : job.status === "in_progress"
-                    ? theme.colors.accent
-                    : theme.colors.foregroundMuted;
+                    ? "info"
+                    : "neutral";
+            const iconName =
+              job.status === "success"
+                ? "CircleCheck"
+                : job.status === "failure"
+                  ? "CircleX"
+                  : job.status === "in_progress"
+                    ? "Clock"
+                    : "Circle";
             return (
               <View
                 key={jIdx}
@@ -548,24 +762,32 @@ export function Pipeline({ props }: { props: Props }) {
                   flexDirection: "row",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  paddingHorizontal: 8,
-                  paddingVertical: 6,
-                  borderRadius: 6,
-                  backgroundColor: theme.colors.surface1,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderTopWidth: jIdx === 0 && !stage.name && sIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                  borderTopColor: withAlpha(theme.colors.border, 0.7),
+                  gap: 8,
                 }}
               >
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                  <Icon name={iconName} size={14} color={toneColor(theme, jobTone)} />
                   {job.url ? (
                     <ExternalLink href={job.url}>
-                      <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{job.name}</Text>
+                      <Text style={{ color: theme.colors.accent, fontSize: 12.5, fontWeight: "500" }}>{job.name}</Text>
                     </ExternalLink>
                   ) : (
                     <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{job.name}</Text>
                   )}
                 </View>
                 {job.ms !== null ? (
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+                  <Text
+                    style={{
+                      color: theme.colors.foregroundMuted,
+                      fontSize: 11.5,
+                      fontFamily: MONO_FONT,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
                     {formatElapsed(job.ms)}
                   </Text>
                 ) : null}
@@ -574,12 +796,12 @@ export function Pipeline({ props }: { props: Props }) {
           })}
         </View>
       ))}
-    </View>
+    </ListFrame>
   );
 }
 
 export function Benchmark({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, compact } = useUiRuntime();
   const unit = optionalText(props.unit);
   const parsed = useMemo(() => readBenchmark(props.results, unit), [props.results, unit]);
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
@@ -587,45 +809,46 @@ export function Benchmark({ props }: { props: Props }) {
 
   if (report.kind === "compare") {
     return (
-      <View
-        style={{
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          overflow: "hidden",
-        }}
-      >
+      <ListFrame>
         {report.rows.map((row, idx) => {
-          const color =
-            row.verdict === "better"
-              ? theme.colors.statusSuccess
-              : row.verdict === "worse"
-                ? theme.colors.statusDanger
-                : theme.colors.foregroundMuted;
+          const verdictTone: Tone =
+            row.verdict === "better" ? "good" : row.verdict === "worse" ? "bad" : "neutral";
           return (
             <View
               key={idx}
               style={{
-                flexDirection: "row",
+                flexDirection: compact ? "column" : "row",
                 justifyContent: "space-between",
-                alignItems: "center",
-                paddingHorizontal: 10,
-                paddingVertical: 8,
+                alignItems: compact ? "flex-start" : "center",
+                gap: compact ? 4 : 10,
+                paddingHorizontal: 12,
+                paddingVertical: 9,
                 borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                 borderTopColor: theme.colors.border,
               }}
             >
-              <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{row.name}</Text>
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
-                {formatAmount(row.before, row.unit)} → {formatAmount(row.after, row.unit)}{" "}
-                {row.percent !== null ? (
-                  <Text style={{ color, fontWeight: "600" }}>({formatPerfPercent(row.percent)})</Text>
-                ) : null}
+              <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500", flex: compact ? undefined : 1 }}>
+                {row.name}
               </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <Text
+                  style={{
+                    color: theme.colors.foregroundMuted,
+                    fontSize: 12,
+                    fontFamily: MONO_FONT,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {formatAmount(row.before, row.unit)} → {formatAmount(row.after, row.unit)}
+                </Text>
+                {row.percent !== null ? (
+                  <StatusPill label={formatPerfPercent(row.percent)} tone={verdictTone} dot={false} compact />
+                ) : null}
+              </View>
             </View>
           );
         })}
-      </View>
+      </ListFrame>
     );
   }
 
@@ -633,70 +856,75 @@ export function Benchmark({ props }: { props: Props }) {
     return (
       <View style={{ gap: 8 }}>
         {report.groups.map((group, gIdx) => (
-          <View
-            key={gIdx}
-            style={{
-              borderRadius: 8,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.colors.border,
-              overflow: "hidden",
-            }}
-          >
+          <ListFrame key={gIdx}>
             {group.runs.map((run, rIdx) => (
               <View
                 key={rIdx}
                 style={{
                   flexDirection: "row",
                   justifyContent: "space-between",
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
+                  alignItems: "center",
+                  gap: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
                   borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
                   borderTopColor: theme.colors.border,
                 }}
               >
-                <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{run.name}</Text>
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
-                  {formatAmount(run.mean, report.unit)}{" "}
-                  {run.ratio > 1 ? `(${formatRatio(run.ratio, run.ratioStddev)}×)` : "(fastest)"}
+                <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500", flex: 1 }}>
+                  {run.name}
                 </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text
+                    style={{
+                      color: theme.colors.foregroundMuted,
+                      fontSize: 12,
+                      fontFamily: MONO_FONT,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {formatAmount(run.mean, report.unit)}
+                  </Text>
+                  <StatusPill
+                    label={run.ratio > 1 ? `${formatRatio(run.ratio, run.ratioStddev)}×` : "fastest"}
+                    tone={run.ratio > 1 ? "neutral" : "good"}
+                    dot={false}
+                    compact
+                  />
+                </View>
               </View>
             ))}
-          </View>
+          </ListFrame>
         ))}
       </View>
     );
   }
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        overflow: "hidden",
-      }}
-    >
+    <ListFrame>
       {report.runs.map((run, idx) => (
         <View
           key={idx}
           style={{
             flexDirection: "row",
             justifyContent: "space-between",
-            paddingHorizontal: 10,
-            paddingVertical: 8,
+            alignItems: "center",
+            gap: 8,
+            paddingHorizontal: 12,
+            paddingVertical: 9,
             borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
             borderTopColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{run.name}</Text>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "500" }}>{run.name}</Text>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: MONO_FONT }}>
             {Object.entries(run.values)
               .map(([k, v]) => `${k}: ${v}`)
               .join(" · ")}
           </Text>
         </View>
       ))}
-    </View>
+    </ListFrame>
   );
 }
 
@@ -709,12 +937,12 @@ export function Waterfall({ props }: { props: Props }) {
   const total = Math.max(1, waterfall.total);
 
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 7 }}>
       {waterfall.spans.slice(0, 40).map((span) => {
         const leftPct = Math.min(95, Math.max(0, (span.start / total) * 100));
         const widthPct = Math.min(100 - leftPct, Math.max(2, ((span.end - span.start) / total) * 100));
         return (
-          <View key={span.index} style={{ gap: 2 }}>
+          <View key={span.index} style={{ gap: 3 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
               <Text
                 numberOfLines={1}
@@ -727,17 +955,31 @@ export function Waterfall({ props }: { props: Props }) {
               >
                 {span.name}
               </Text>
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontFamily: "monospace" }}>
+              <Text
+                style={{
+                  color: theme.colors.foregroundMuted,
+                  fontSize: 11.5,
+                  fontFamily: MONO_FONT,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
                 {formatMs(span.end - span.start)}
               </Text>
             </View>
-            <View style={{ height: 7, borderRadius: 3.5, backgroundColor: theme.colors.surface2 }}>
+            <View
+              style={{
+                height: 7,
+                borderRadius: RADIUS.pill,
+                backgroundColor: theme.colors.surface0,
+                overflow: "hidden",
+              }}
+            >
               <View
                 style={{
                   marginLeft: `${leftPct}%`,
                   width: `${widthPct}%`,
                   height: "100%",
-                  borderRadius: 3.5,
+                  borderRadius: RADIUS.pill,
                   backgroundColor: theme.colors.accent,
                 }}
               />
@@ -764,57 +1006,74 @@ export function Treemap({ props }: { props: Props }) {
   return (
     <View style={{ gap: 8 }}>
       {crumbs.length > 1 ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
           {crumbs.map((c, idx) => (
-            <Pressable key={c.path} onPress={() => setFocusPath(c.path)}>
-              <Text style={{ color: theme.colors.accent, fontSize: 12 }}>
-                {c.name || "root"}
-                {idx < crumbs.length - 1 ? " / " : ""}
-              </Text>
-            </Pressable>
+            <ActionButton
+              key={c.path}
+              variant="ghost"
+              size="xs"
+              label={c.name || "root"}
+              trailingIcon={idx < crumbs.length - 1 ? "ChevronRight" : undefined}
+              onPress={() => setFocusPath(c.path)}
+            />
           ))}
         </View>
       ) : null}
-      <View style={{ gap: 6 }}>
-        {nodes.map((node) => {
+      <ListFrame>
+        {nodes.map((node, idx) => {
           const pct = Math.round((node.value / total) * 100);
-          return (
-            <Pressable
-              key={node.path}
-              onPress={() => {
-                if (node.children.length > 0) setFocusPath(node.path);
-              }}
-              style={{
-                padding: 8,
-                borderRadius: 6,
-                backgroundColor: theme.colors.surface2,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: theme.colors.border,
-                gap: 4,
-              }}
-            >
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <Text style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
-                  {node.name}
-                </Text>
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+          const drillable = node.children.length > 0;
+          const inner = (
+            <View style={{ paddingHorizontal: 11, paddingVertical: 9, gap: 5 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                  <Text style={{ color: theme.colors.foreground, fontFamily: MONO_FONT, fontSize: 12 }}>
+                    {node.name}
+                  </Text>
+                  {drillable ? (
+                    <Icon name="ChevronRight" size={13} color={theme.colors.foregroundMuted} />
+                  ) : null}
+                </View>
+                <Text
+                  style={{
+                    color: theme.colors.foregroundMuted,
+                    fontSize: 12,
+                    fontFamily: MONO_FONT,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
                   {formatAmount(node.value, treemap.unit)} ({pct}%)
                 </Text>
               </View>
-              <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.colors.surface1 }}>
+              <View style={{ height: 6, borderRadius: RADIUS.pill, backgroundColor: theme.colors.surface0, overflow: "hidden" }}>
                 <View
                   style={{
                     width: `${Math.max(2, pct)}%`,
                     height: "100%",
-                    borderRadius: 3,
+                    borderRadius: RADIUS.pill,
                     backgroundColor: theme.colors.accent,
                   }}
                 />
               </View>
-            </Pressable>
+            </View>
+          );
+          return (
+            <View
+              key={node.path}
+              style={{
+                borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+              }}
+            >
+              {drillable ? (
+                <InteractiveRow onPress={() => setFocusPath(node.path)}>{inner}</InteractiveRow>
+              ) : (
+                inner
+              )}
+            </View>
           );
         })}
-      </View>
+      </ListFrame>
     </View>
   );
 }
@@ -825,77 +1084,100 @@ export function Tests({ props }: { props: Props }) {
   const title = optionalText(props.title);
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const { run } = parsed;
+  const summaryTone: Tone = run.counts.failed > 0 ? "bad" : run.counts.passed > 0 ? "good" : "neutral";
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        padding: 10,
-        gap: 8,
-      }}
-    >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+    <ListFrame>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 9,
+          backgroundColor: withAlpha(theme.colors.surface2, 0.7),
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.colors.border,
+        }}
+      >
+        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
           {title ?? "Test results"}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-          {countsText(run.counts)}
-          {run.ms !== null ? ` · ${formatDuration(run.ms)}` : ""}
-        </Text>
+        <StatusPill
+          label={`${countsText(run.counts)}${run.ms !== null ? ` · ${formatDuration(run.ms)}` : ""}`}
+          tone={summaryTone}
+          compact
+        />
       </View>
-      <View style={{ gap: 4 }}>
-        {run.tests.slice(0, 30).map((tc, idx) => {
-          const color =
-            tc.status === "passed"
-              ? theme.colors.statusSuccess
-              : tc.status === "failed"
-                ? theme.colors.statusDanger
-                : theme.colors.foregroundMuted;
-          return (
-            <View
-              key={idx}
-              style={{
-                padding: 8,
-                borderRadius: 6,
-                backgroundColor: theme.colors.surface1,
-                gap: 4,
-              }}
-            >
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                <View style={{ flexDirection: "row", gap: 6, flex: 1 }}>
-                  <View style={{ paddingTop: 1 }}>
-                    <Icon name={tc.status === "passed" ? "CircleCheck" : tc.status === "failed" ? "CircleX" : "Circle"} size={13} color={color} />
-                  </View>
-                  <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{tc.name}</Text>
-                </View>
-                {tc.ms !== null ? (
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-                    {formatDuration(tc.ms)}
-                  </Text>
-                ) : null}
+      {run.tests.slice(0, 30).map((tc, idx) => {
+        const color =
+          tc.status === "passed"
+            ? theme.colors.statusSuccess
+            : tc.status === "failed"
+              ? theme.colors.statusDanger
+              : theme.colors.foregroundMuted;
+        return (
+          <View
+            key={idx}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+              backgroundColor: tc.status === "failed" ? tintSurface(theme.colors.statusDanger, 0.06) : "transparent",
+              gap: 5,
+            }}
+          >
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1 }}>
+                <Icon
+                  name={tc.status === "passed" ? "CircleCheck" : tc.status === "failed" ? "CircleX" : "Circle"}
+                  size={14}
+                  color={color}
+                />
+                <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{tc.name}</Text>
               </View>
-              {tc.message ? (
+              {tc.ms !== null ? (
                 <Text
-                  selectable
-                  style={{ color: theme.colors.statusDanger, fontFamily: "monospace", fontSize: 11.5 }}
+                  style={{
+                    color: theme.colors.foregroundMuted,
+                    fontSize: 11.5,
+                    fontFamily: MONO_FONT,
+                    fontVariant: ["tabular-nums"],
+                  }}
                 >
-                  {tc.message}
+                  {formatDuration(tc.ms)}
                 </Text>
               ) : null}
             </View>
-          );
-        })}
-      </View>
-    </View>
+            {tc.message ? (
+              <View
+                style={{
+                  borderRadius: RADIUS.sm,
+                  backgroundColor: theme.colors.surface0,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: tintBorder(theme.colors.statusDanger, 0.3),
+                  padding: 8,
+                }}
+              >
+                <Text
+                  selectable
+                  style={{ color: theme.colors.statusDanger, fontFamily: MONO_FONT, fontSize: 11.5, lineHeight: 17 }}
+                >
+                  {tc.message}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </ListFrame>
   );
 }
 
 export function Json({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
-  const toast = useToast();
   const root = props.value ?? null;
   const label = optionalText(props.label);
   const initial = useMemo(() => [...defaultOpen(root)], [root]);
@@ -911,40 +1193,13 @@ export function Json({ props }: { props: Props }) {
   );
 
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
+    <CodeWell
+      icon="Code"
+      title={`${label ?? "JSON"} · ${sizeText(root)}`}
+      copyValue={formatJsonCopy(root)}
+      copyToast="Copied JSON"
+      theme={theme}
     >
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.border,
-        }}
-      >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
-          {label ?? "JSON"} · {sizeText(root)}
-        </Text>
-        <Pressable
-          onPress={() => {
-            void copyToClipboard(formatJsonCopy(root)).then(
-              () => toast.show("Copied JSON", { variant: "success" }),
-              () => toast.error("Could not copy"),
-            );
-          }}
-        >
-          <Icon name="Copy" size={13} color={theme.colors.foregroundMuted} />
-        </Pressable>
-      </View>
       <View style={{ paddingVertical: 6 }}>
         {rows.slice(0, 80).map((row) => {
           if (row.type === "more") {
@@ -952,9 +1207,11 @@ export function Json({ props }: { props: Props }) {
               <Text
                 key={row.id}
                 style={{
-                  paddingLeft: 10 + row.depth * 14,
+                  paddingLeft: 12 + row.depth * 14,
+                  paddingVertical: 3,
                   color: theme.colors.foregroundMuted,
                   fontSize: 11.5,
+                  fontFamily: MONO_FONT,
                 }}
               >
                 … {row.remaining} more
@@ -963,21 +1220,14 @@ export function Json({ props }: { props: Props }) {
           }
           const expandable = row.children > 0;
           const isOpen = openSet.has(row.id);
-          return (
-            <Pressable
-              key={row.id}
-              onPress={() => {
-                if (!expandable) return;
-                setOpenIds((prev) =>
-                  prev.includes(row.id) ? prev.filter((x) => x !== row.id) : [...prev, row.id],
-                );
-              }}
+          const inner = (
+            <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 paddingLeft: 10 + row.depth * 14,
-                paddingRight: 10,
-                paddingVertical: 3,
+                paddingRight: 11,
+                paddingVertical: 3.5,
                 gap: 6,
               }}
             >
@@ -991,21 +1241,47 @@ export function Json({ props }: { props: Props }) {
                 <View style={{ width: 12 }} />
               )}
               {row.key !== null ? (
-                <Text style={{ color: theme.colors.accent, fontFamily: "monospace", fontSize: 12 }}>
+                <Text style={{ color: theme.colors.accent, fontFamily: MONO_FONT, fontSize: 12 }}>
                   {String(row.key)}:
                 </Text>
               ) : null}
               <Text
                 selectable
                 numberOfLines={1}
-                style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12, flex: 1 }}
+                style={{
+                  color: expandable
+                    ? theme.colors.foregroundMuted
+                    : typeof row.value === "string"
+                      ? theme.colors.statusSuccess
+                      : typeof row.value === "number"
+                        ? theme.colors.statusWarning
+                        : theme.colors.foreground,
+                  fontFamily: MONO_FONT,
+                  fontSize: 12,
+                  flex: 1,
+                }}
               >
                 {expandable ? sizeText(row.value) : JSON.stringify(row.value)}
               </Text>
-            </Pressable>
+            </View>
+          );
+
+          return expandable ? (
+            <InteractiveRow
+              key={row.id}
+              onPress={() => {
+                setOpenIds((prev) =>
+                  prev.includes(row.id) ? prev.filter((x) => x !== row.id) : [...prev, row.id],
+                );
+              }}
+            >
+              {inner}
+            </InteractiveRow>
+          ) : (
+            <View key={row.id}>{inner}</View>
           );
         })}
       </View>
-    </View>
+    </CodeWell>
   );
 }

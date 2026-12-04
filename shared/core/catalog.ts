@@ -532,7 +532,7 @@ export const COMPONENTS = {
   Findings: {
     group: "Dev",
     params: [{ name: "items", kind: "any" }, { name: "title", kind: "string", optional: true }, comments, editable],
-    summary: "review/lint/type errors [{severity, title, file?, line?, detail?, fix?, status?: open|fixed|confirmed|rejected}] or Load ESLint JSON, SARIF, tsc output",
+    summary: "open review/lint/type errors [{severity, title, file?, line?, detail?, fix?, status?: open|fixed|confirmed|rejected}] (Fix buttons show only for open items) or Load ESLint JSON, SARIF, tsc output",
   },
   Coverage: {
     group: "Dev",

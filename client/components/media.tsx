@@ -1,7 +1,7 @@
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useMemo, useState } from "react";
-import { Image as RNImage, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image as RNImage, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { fitView, project, tileZoom, toScreen, visibleTiles, zoomAround } from "../../shared/logic/mapMath";
 import { hotspotPoints, imageRef } from "../../shared/logic/references-model";
 import { asRecord, finiteNumber, list, optionalText, text, type Props } from "../../shared/logic/values";
@@ -9,6 +9,7 @@ import { useGeocodePlace, useImageSearch, useMapTileLoader } from "../loaders";
 import { ErrorLine } from "../node-renderer";
 import { useUiRuntime, type ImageUrl } from "../runtime";
 import { LoadedImageView } from "./content";
+import { ActionButton, RADIUS, withAlpha } from "./design";
 import { ImageLightbox } from "./image-lightbox";
 
 export function ImageSearch({ props }: { props: Props }) {
@@ -227,15 +228,22 @@ export function MapView({ props }: { props: Props }) {
     };
   }, [geocode, places]);
 
-  const mapSize = { width: 520, height: 220 };
+  const { compact } = useUiRuntime();
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const mapWidth = measuredWidth > 80 ? measuredWidth : compact ? 320 : 520;
+  const mapSize = useMemo(() => ({ width: mapWidth, height: 220 }), [mapWidth]);
+  const onMapLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    if (w > 80 && Math.abs(w - measuredWidth) > 4) setMeasuredWidth(w);
+  };
   const worldPoints = useMemo(() => resolved.map((p) => project(p.lat, p.lng)), [resolved]);
-  const fitted = useMemo(() => fitView(worldPoints, mapSize, 36, 15), [worldPoints]);
+  const fitted = useMemo(() => fitView(worldPoints, mapSize, 36, 15), [worldPoints, mapSize]);
   const [zoomDelta, setZoomDelta] = useState(0);
   const view = useMemo(
     () => zoomAround(fitted, fitted.zoom + zoomDelta, { left: mapSize.width / 2, top: mapSize.height / 2 }, mapSize),
-    [fitted, zoomDelta],
+    [fitted, zoomDelta, mapSize],
   );
-  const tiles = useMemo(() => visibleTiles(view, mapSize, tileZoom(view)), [view]);
+  const tiles = useMemo(() => visibleTiles(view, mapSize, tileZoom(view)), [view, mapSize]);
   const [tileData, setTileData] = useState<ReadonlyMap<string, string>>(new Map());
 
   useEffect(() => {
@@ -256,17 +264,18 @@ export function MapView({ props }: { props: Props }) {
 
   return (
     <View
+      onLayout={onMapLayout}
       style={{
-        borderRadius: 10,
+        borderRadius: RADIUS.lg,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
+        backgroundColor: withAlpha(theme.colors.foreground, 0.025),
         overflow: "hidden",
         gap: 8,
       }}
     >
       {resolved.length > 0 ? (
-        <View style={{ width: "100%", height: mapSize.height, backgroundColor: theme.colors.surface1, overflow: "hidden" }}>
+        <View style={{ width: "100%", height: mapSize.height, backgroundColor: theme.colors.surface0, overflow: "hidden" }}>
           {tiles.map((tile) => {
             const uri = tileData.get(`${tile.z}/${tile.x}/${tile.y}`);
             return uri ? (
@@ -309,32 +318,20 @@ export function MapView({ props }: { props: Props }) {
             );
           })}
           <View style={{ position: "absolute", right: 8, top: 8, gap: 4 }}>
-            <Pressable
+            <ActionButton
+              variant="secondary"
+              size="xs"
+              icon="Plus"
+              accessibilityLabel="Zoom in"
               onPress={() => setZoomDelta((d) => d + 1)}
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: 6,
-                backgroundColor: theme.colors.surface0,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "700" }}>+</Text>
-            </Pressable>
-            <Pressable
+            />
+            <ActionButton
+              variant="secondary"
+              size="xs"
+              icon="Minus"
+              accessibilityLabel="Zoom out"
               onPress={() => setZoomDelta((d) => d - 1)}
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: 6,
-                backgroundColor: theme.colors.surface0,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "700" }}>−</Text>
-            </Pressable>
+            />
           </View>
         </View>
       ) : null}

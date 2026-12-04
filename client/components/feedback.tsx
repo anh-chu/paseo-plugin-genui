@@ -1,11 +1,12 @@
 // Comments, inline edits and "Other…" boxes. None of them sends anything: each
 // writes one entry into the chat's reply queue, which the next Send carries.
-import { Icon, TextInput } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/react-native";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { commentText, editText } from "../../shared/logic/reply";
 import { optionalText, type Props } from "../../shared/logic/values";
 import { usePersistedState, useUiRuntime } from "../runtime";
+import { ActionButton, RADIUS, StyledTextInput, tintBorder, tintSurface } from "./design";
 
 type Fields = Readonly<Record<string, string>>;
 
@@ -76,14 +77,16 @@ function ItemFeedback({
   const [draft, setDraft] = useState("");
   const [edits, setEdits] = useState<Fields>({});
   const open = !answer && !superseded;
-  const edited = note.edits !== undefined && Object.keys(original).some((field) => (note.edits?.[field] ?? original[field]) !== original[field]);
+  const edited =
+    note.edits !== undefined &&
+    Object.keys(original).some((field) => (note.edits?.[field] ?? original[field]) !== original[field]);
 
   if (mode === "comment") {
     return (
       <Editor
         fields={{ comment: draft }}
         multiline
-        placeholder="Comment"
+        placeholder="Add a comment…"
         onChange={(next) => setDraft(next.comment ?? "")}
         onCancel={() => setMode("idle")}
         onSave={() => {
@@ -113,28 +116,50 @@ function ItemFeedback({
     setMode("comment");
   };
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 6, paddingTop: 2 }}>
       {note.comment ? (
-        <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            gap: 7,
+            alignItems: "flex-start",
+            paddingHorizontal: 9,
+            paddingVertical: 6,
+            borderRadius: RADIUS.md,
+            backgroundColor: tintSurface(theme.colors.accent, 0.08),
+            borderWidth: 1,
+            borderColor: tintBorder(theme.colors.accent, 0.25),
+          }}
+        >
           <View style={{ paddingTop: 2 }}>
-            <Icon name="MessageSquare" size={12} color={theme.colors.foregroundMuted} />
+            <Icon name="MessageSquare" size={12} color={theme.colors.accent} />
           </View>
           <Pressable disabled={!open} onPress={startComment} style={{ flex: 1 }}>
-            <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{note.comment}</Text>
+            <Text style={{ color: theme.colors.foreground, fontSize: 12, lineHeight: 17 }}>
+              {note.comment}
+            </Text>
           </Pressable>
           {open ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Remove comment" onPress={() => onChange({ ...note, comment: undefined })}>
-              <Icon name="Trash2" size={12} color={theme.colors.foregroundMuted} />
-            </Pressable>
+            <ActionButton
+              variant="ghost"
+              size="xs"
+              icon="Trash2"
+              accessibilityLabel="Remove comment"
+              onPress={() => onChange({ ...note, comment: undefined })}
+            />
           ) : null}
         </View>
       ) : null}
       {open ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
           {leading}
-          {comments && !note.comment ? <QuietAction icon="MessageSquare" label="Comment" onPress={startComment} /> : null}
+          {comments && !note.comment ? (
+            <ActionButton variant="ghost" size="xs" icon="MessageSquare" label="Comment" onPress={startComment} />
+          ) : null}
           {editable ? (
-            <QuietAction
+            <ActionButton
+              variant="ghost"
+              size="xs"
               icon="Edit"
               label="Edit"
               onPress={() => {
@@ -143,22 +168,20 @@ function ItemFeedback({
               }}
             />
           ) : null}
-          {editable && edited ? <QuietAction label="Undo edit" onPress={() => onChange({ ...note, edits: undefined })} /> : null}
+          {editable && edited ? (
+            <ActionButton
+              variant="ghost"
+              size="xs"
+              icon="RotateCcw"
+              label="Undo edit"
+              onPress={() => onChange({ ...note, edits: undefined })}
+            />
+          ) : null}
         </View>
       ) : (
         leading
       )}
     </View>
-  );
-}
-
-function QuietAction({ icon, label, onPress }: { icon?: string; label: string; onPress(): void }) {
-  const { theme } = useUiRuntime();
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      {icon ? <Icon name={icon} size={12} color={theme.colors.foregroundMuted} /> : null}
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -178,59 +201,25 @@ function Editor({
   onSave(): void;
   onCancel(): void;
 }) {
-  const { theme } = useUiRuntime();
   const many = Object.keys(fields).length > 1;
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 8, paddingTop: 2 }}>
       {Object.entries(fields).map(([field, value]) => (
-        <TextInput
+        <StyledTextInput
           key={field}
           value={value}
           multiline={multiline || field === "detail"}
           autoFocus={!many}
           placeholder={placeholder ?? field}
-          placeholderTextColor={theme.colors.foregroundMuted}
           onChangeText={(next) => onChange({ ...fields, [field]: next })}
-          style={{
-            borderRadius: 6,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface1,
-            color: theme.colors.foreground,
-            paddingHorizontal: 8,
-            paddingVertical: 6,
-            fontSize: 12.5,
-            minHeight: multiline || field === "detail" ? 56 : undefined,
-          }}
+          style={multiline || field === "detail" ? { minHeight: 60 } : undefined}
         />
       ))}
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <SmallButton label="Save" primary onPress={onSave} />
-        <SmallButton label="Cancel" onPress={onCancel} />
+        <ActionButton variant="primary" size="sm" label="Save" onPress={onSave} />
+        <ActionButton variant="outline" size="sm" label="Cancel" onPress={onCancel} />
       </View>
     </View>
-  );
-}
-
-function SmallButton({ label, primary = false, onPress }: { label: string; primary?: boolean; onPress(): void }) {
-  const { theme } = useUiRuntime();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={{
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 6,
-        backgroundColor: primary ? theme.colors.accent : theme.colors.surface2,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: primary ? theme.colors.accent : theme.colors.border,
-      }}
-    >
-      <Text style={{ color: primary ? theme.colors.accentForeground : theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -249,69 +238,62 @@ export function Other({ props }: { props: Props }) {
   // Open or queued, the box takes the whole line of its button group.
   if (queued !== null && !open) {
     return (
-      <View style={{ width: "100%", flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-        <View style={{ paddingTop: 2 }}>
-          <Icon name="MessageSquare" size={12} color={theme.colors.foregroundMuted} />
-        </View>
+      <View
+        style={{
+          width: "100%",
+          flexDirection: "row",
+          gap: 8,
+          alignItems: "center",
+          paddingHorizontal: 10,
+          paddingVertical: 7,
+          borderRadius: RADIUS.md,
+          backgroundColor: tintSurface(theme.colors.accent, 0.08),
+          borderWidth: 1,
+          borderColor: tintBorder(theme.colors.accent, 0.28),
+        }}
+      >
+        <Icon name="MessageSquare" size={13} color={theme.colors.accent} />
         <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{queued}</Text>
-        <QuietAction
+        <ActionButton
+          variant="ghost"
+          size="xs"
           label="Edit"
           onPress={() => {
             setDraft(queued);
             setOpen(true);
           }}
         />
-        <QuietAction label="Remove" onPress={() => setQueued(id, null)} />
+        <ActionButton variant="ghost" size="xs" label="Remove" onPress={() => setQueued(id, null)} />
       </View>
     );
   }
 
   if (!open) {
     return (
-      <Pressable
-        accessibilityRole="button"
+      <ActionButton
+        variant="outline"
+        size="md"
+        label={label}
         onPress={() => setOpen(true)}
-        style={{
-          alignSelf: "flex-start",
-          paddingHorizontal: 12,
-          paddingVertical: 7,
-          borderRadius: 8,
-          backgroundColor: theme.colors.surface2,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-        }}
-      >
-        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
-      </Pressable>
+      />
     );
   }
 
   const text = draft.trim();
   return (
-    <View style={{ width: "100%", gap: 6 }}>
-      <TextInput
+    <View style={{ width: "100%", gap: 8 }}>
+      <StyledTextInput
         value={draft}
         multiline
         autoFocus
         placeholder={placeholder}
-        placeholderTextColor={theme.colors.foregroundMuted}
         onChangeText={setDraft}
-        style={{
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          backgroundColor: theme.colors.surface1,
-          color: theme.colors.foreground,
-          paddingHorizontal: 10,
-          paddingVertical: 8,
-          fontSize: 13,
-          minHeight: 64,
-        }}
       />
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <SmallButton
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <ActionButton
+          variant="primary"
+          size="sm"
           label="Send"
-          primary
           onPress={() => {
             if (text === "") return;
             setQueued(id, null);
@@ -319,14 +301,16 @@ export function Other({ props }: { props: Props }) {
             void run([{ kind: "action", type: "send", text }]);
           }}
         />
-        <SmallButton
+        <ActionButton
+          variant="secondary"
+          size="sm"
           label="Add to reply"
           onPress={() => {
             setQueued(id, text === "" ? null : text);
             setOpen(false);
           }}
         />
-        <SmallButton label="Cancel" onPress={() => setOpen(false)} />
+        <ActionButton variant="ghost" size="sm" label="Cancel" onPress={() => setOpen(false)} />
       </View>
     </View>
   );
