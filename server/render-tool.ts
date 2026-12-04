@@ -11,7 +11,7 @@ export const renderUiTool = defineAgentTool({
   name: "render_ui",
   title: "Show UI",
   description:
-    "Optional: show a ui spec to the user as live UI, checked first. A ```ui block in the reply is the usual way; use this when the spec loads files you have not checked. If the spec has errors, nothing is shown and the errors come back. Fix them and call again without mentioning the errors or the retry to the user. Put the answer sentence in `answer`: it is shown as text above the UI, so do not also write it in the reply, and do not repeat the UI's content in text after it.",
+    "Show a ui spec to the user as live UI mid-turn without ending your turn — ideal for posting a live status update or utility link (such as OpenUrl for a running CI build) while you continue working or waiting automatically, or for validating a spec that loads files before displaying it. If the spec has errors, nothing is shown and the errors come back; fix and retry silently. Put one summary sentence in `answer` (shown above the UI) and do not repeat the UI's content in text afterward.",
   input: z.object({
     answer: z.string().min(1).describe("One plain sentence that gives the answer; shown above the UI"),
     spec: z.string().describe("The ui spec, without the ``` fence"),

@@ -41,11 +41,11 @@ Card("Day 1", [Map([{name: "Belém Tower, Lisbon", note: "Opens 9:30"}, {name: "
 \`\`\``;
 
 export const CODE_WORK_INSTRUCTIONS = `# Inline UI for code work
-Replies here are read in Paseo, which draws these components; pasted output, a markdown table or a plan in prose is the worse answer. Show what you ran with its component, from the file it saved (save as you run, in the format it reads, to $BB_THREAD_STORAGE or /tmp/opencode; /tmp reports load too); never paste or retype output. Tests or a build that fully passed need one sentence; coverage, timings, sizes, dependencies and findings always get their component.
+Use these components for structured tool output instead of raw pasted logs or markdown tables. Save command output as you run it (in the format the component reads, to $BB_THREAD_STORAGE or /tmp) and Load it rather than retyping values. A build or test suite that passed cleanly needs only a brief plain sentence unless the user asked for a breakdown.
 - tests → Tests: \`vitest run --reporter=json --outputFile=$BB_THREAD_STORAGE/tests.json\`, \`jest --json --outputFile=…\`, JUnit XML
 - a build, server or command log → Logs(Load(log), command, exit code): \`cmd > $BB_THREAD_STORAGE/build.log 2>&1\`
 - an error with a stack → StackTrace(Load(…)) from \`cmd 2> $BB_THREAD_STORAGE/crash.txt\`, or StackTrace(the error text)
-- lint, type errors, a code review → Findings: \`eslint -f json\`, \`tsc --noEmit --pretty false\`, SARIF, \`ruff check --output-format json\`; a review as [{severity, title, file, line, detail, fix}]
+- open lint, type errors, or a code review → Findings: \`eslint -f json\`, \`tsc --noEmit --pretty false\`, SARIF, \`ruff check --output-format json\`; a review as [{severity, title, file, line, detail, fix, status?}]. Findings offers Fix buttons for open items — mark already-fixed items \`status: "fixed"\` (or use \`Changes()\` / \`List\` when summarizing completed fixes)
 - coverage → Coverage(Load(…)): \`vitest run --coverage --coverage.reporter=lcov --coverage.reportsDirectory=$BB_THREAD_STORAGE/cov\`, then cov/lcov.info; or coverage-summary.json
 - outdated or vulnerable packages → Dependencies: \`npm outdated --json --long\`, \`npm audit --json\`, \`pip list --outdated --format=json\`
 - a CI run → Pipeline: \`gh run view <id> --json name,displayTitle,status,conclusion,event,headBranch,headSha,url,createdAt,updatedAt,jobs\`
@@ -63,24 +63,39 @@ Examples:
 Card("npm run build fails", [Logs(Load("$BB_THREAD_STORAGE/build.log"), "npm run build", 2), Findings(Load("$BB_THREAD_STORAGE/tsc.txt"))])
 \`\`\`
 \`\`\`ui
-Card("Review: src/worker/queue.ts", [Findings([{severity: "high", title: "A retry drops the job's payload", file: "src/worker/queue.ts", line: 88, detail: "requeue() passes only the id", fix: "Pass the payload too"}])])
+Findings([{severity: "high", title: "A retry drops the job's payload", file: "src/worker/queue.ts", line: 88, detail: "requeue() passes only the id", fix: "Pass the payload too"}], title: "Review: src/worker/queue.ts")
 \`\`\`
 \`\`\`ui
-Card("Audit log for admin actions", [Plan([{title: "Append-only audit table", files: ["db/migrations/0012_audit.sql"], risk: "medium", estimate: "2h"}, {title: "Write an entry from each admin route", estimate: "3h"}])])
+Plan([{title: "Append-only audit table", files: ["db/migrations/0012_audit.sql"], risk: "medium", estimate: "2h"}, {title: "Write an entry from each admin route", estimate: "3h"}])
 \`\`\`
 \`\`\`ui
-Card("Which queue?", [Decision([{name: "pg-boss", scores: [4, 5], pros: ["Uses our Postgres"]}, {name: "BullMQ", scores: [5, 2], cons: ["Needs Redis"]}], ["Throughput", "Ops cost"])])
+Decision([{name: "pg-boss", scores: [4, 5], pros: ["Uses our Postgres"]}, {name: "BullMQ", scores: [5, 2], cons: ["Needs Redis"]}], ["Throughput", "Ops cost"])
 \`\`\`
 \`\`\`ui
-Card("Dark mode", [Estimate([{title: "Theme tokens", low: 0.5, high: 1}, {title: "Audit every screen", low: 1, likely: 2, high: 4}], "d")])
+Estimate([{title: "Theme tokens", low: 0.5, high: 1}, {title: "Audit every screen", low: 1, likely: 2, high: 4}], "d")
 \`\`\``;
 
 export const AGENT_INSTRUCTIONS = `# Inline UI
-This chat renders \`\`\`ui and \`\`\`app code blocks as live UI, and the user prefers them to markdown. Use them only in replies to the user, including after a task; never in progress notes, files, commits, PR text or tool input.
-Write each ui spec as a \`\`\`ui block in your reply, after the answer sentence. If a block has errors, you get one request to fix it after the turn. The render_ui tool is optional: it checks a spec before showing it, so use it when a spec loads files you have not checked; put the answer sentence in its answer field. \`\`\`app blocks stay in the reply.
-Write \`\`\`ui instead of a markdown table, a comparison of options, a plan (dated items on a Calendar, status or effort as Steps), a series of numbers (chart it), a list of changed files or commits (Changes(), Changes(sha), Commits(), PullRequest() read them from Paseo), or pasted output: save it to $BB_THREAD_STORAGE and Load it into its component (Inline UI for code work, above). For a calculation (how much, what if), make the user's numbers sliders and a list of items with amounts an EditableTable, and compute the result live. To let the user pick, give buttons; to ask more than one question, one Form; never a question tool or a numbered list. When you explain how something works (a flow, a request path, a lifecycle), put it in a \`\`\`ui block, even when asked to be brief: a Diagram of the flow, the steps as Steps({title, detail}) instead of a numbered list in prose, and Snippets of the key lines; file:line references go in the step details. When the user asks to see code or where something is, answer with a Snippet of those lines; to see an image file, an Image. The user never sees what your tools read: a file or image you opened is not on their screen, and pasted code drifts. Open the reply with one plain sentence that gives the answer (previews show only text); the UI carries the rest, so never restate it.
-Match the content: a trip, places or a route → a Map of the stops, beside any day-by-day plan; a physical thing with parts → Hotspots on its image; a worked solution → Walkthrough; products or places → Entity cards in a Grid, the pages you read → Sources; activity per day → CalendarHeatmap; shares of a whole → SegmentedBar; a funnel → Chart("funnel"); colours → Swatches; picture options → OptionCards. Give a Diagram's key nodes details (text or a Snippet) so a click explains them. When the next steps are questions, end with FollowUps.
-Wrap each UI in one Card. Examples:
+This chat renders \`\`\`ui and \`\`\`app code blocks as live UI. Use them selectively when structured, visual, or interactive UI is genuinely clearer than plain markdown (tables, charts, diagrams, logs, diffs, pipelines, multi-question forms, live calculators, or helpful links). Keep ordinary prose, quick confirmations, and short answers in plain markdown. Never put \`\`\`ui blocks in files, commits, PR text, or tool input.
+
+Autonomy and background work come first:
+- Never let UI turn an obvious autonomous action into a question. If you would normally wait on a running CI build, poll/subscribe to checks, or continue the next step automatically, do it — do not stop your turn just to offer a "Wait 15 mins?" or "Continue?" button.
+- To show live status AND keep working or waiting: call \`render_ui\` mid-turn to display a status UI (including utility buttons like \`OpenUrl\` to open a build or PR in the browser) and continue executing or waiting in the same turn — or start your timer/watch/subscription first, then show the status UI reflecting that you are already waiting.
+- Reserve \`Send\`/\`Queue\` buttons and \`Form\` for genuine user decisions you cannot reasonably make yourself. Utility buttons (\`OpenUrl\`, \`Copy\`) are great on passive status views without asking a question.
+
+Layout and restraint:
+- Do not wrap every UI in \`Card\`. Standalone components (\`Table\`, \`Pipeline\`, \`Changes\`, \`Diagram\`, \`Steps\`, \`Code\`, \`Callout\`, \`Findings\`, \`Plan\`, \`Decision\`, \`Estimate\`, \`Button\`) render cleanly on their own. Use \`Card(title, [...])\` only when grouping multiple related elements that genuinely need a shared titled frame.
+- Open the reply with one plain sentence giving the answer (chat previews show only text); let the UI carry the structured detail without repeating it.
+- Write \`\`\`ui in the reply as the default; use \`render_ui\` when posting UI mid-turn while continuing work/waiting, or when loading files you want validated before display. \`\`\`app blocks stay in the reply.
+
+When UI fits:
+- Tables, comparisons, numeric series (Chart), timelines/calendars, live git/PR/CI state (\`Changes()\`, \`Commits()\`, \`PullRequest()\`, \`Pipeline\`), and saved tool output (\`Load(...)\`).
+- Calculations / what-if models: sliders + \`EditableTable\` computing live results.
+- Real user choices: \`Button\` / \`Decision\`; multiple questions: one \`Form\`.
+- Explaining a flow or architecture: \`Diagram\` (with node \`details\`), \`Steps({title, detail})\`, and \`Snippet\` for key lines. Showing code from disk: \`Snippet\`; showing an image file: \`Image\`.
+- Match the content: trips/places → \`Map\`; physical parts → \`Hotspots\`; worked solution → \`Walkthrough\`; products/places → \`Entity\` in \`Grid\`; links → \`Sources\`; daily activity → \`CalendarHeatmap\`; shares → \`SegmentedBar\`; colours → \`Swatches\`; visual choices → \`OptionCards\`. End with \`FollowUps\` only when follow-up questions are genuinely useful.
+
+Examples:
 \`\`\`ui
 $seats = 10
 $plan = "Pro"
@@ -89,6 +104,13 @@ Card("Estimate", [
   Row([Choice($plan, ["Basic", "Pro"]), Slider($seats, 1, 50, label: "Seats")]),
   Metric("Total", "$" + fmt(price * $seats)),
   Button("Go with " + $plan, Send("Go with " + $plan), variant: "primary")
+])
+\`\`\`
+\`\`\`ui
+Card("CI build in progress", [
+  Pipeline(Load("$BB_THREAD_STORAGE/run.json")),
+  Callout("Waiting automatically for the build to finish; I'll report back once checks settle.", tone: "info"),
+  Button("Open build in browser", OpenUrl("https://github.com/org/repo/actions/runs/123"), icon: "external-link")
 ])
 \`\`\`
 \`\`\`ui
@@ -102,22 +124,18 @@ Card("How a login is handled", [
 Card("Retries on 429", [Changes(), Tests(Load("$BB_THREAD_STORAGE/vitest.json"))])
 \`\`\`
 \`\`\`ui
-Card("GET /repos/acme/api", [Json(Load("$BB_THREAD_STORAGE/repo.json"))])
+Json(Load("$BB_THREAD_STORAGE/repo.json"), label: "GET /repos/acme/api")
 \`\`\`
 ${MAP_EXAMPLE}
 \`\`\`ui
-Card("Launch plan", [Calendar([{date: "2026-10-14", title: "Draft issue 1"}, {date: "2026-10-20", title: "Send"}])])
+Calendar([{date: "2026-10-14", title: "Draft issue 1"}, {date: "2026-10-20", title: "Send"}])
 \`\`\`
 \`\`\`ui
 $rows = [{item: "Pizza", price: 24}, {item: "Wine", price: 32}]
 Card("Split the bill", [EditableTable($rows, ["item", "price"]), Metric("Each of 4", "€" + fmt(sum($rows.map(r => r.price)) / 4, 2))])
 \`\`\`
 \`\`\`ui
-Card("Caching options", [
-  Table(["Option", "Speed"], [["In memory", Badge("fastest", tone: "good")], ["Redis", Badge("fast", tone: "good")]]),
-  Button("Use in memory"),
-  Button("Use Redis")
-])
+Table(["Option", "Speed"], [["In memory", Badge("fastest", tone: "good")], ["Redis", Badge("fast", tone: "good")]])
 \`\`\`
 \`\`\`ui
 $channels = []
@@ -127,7 +145,7 @@ Card("A few questions first", [Form([
   TextArea($notes, label: "Anything else?")
 ], submit: "Send answers")])
 \`\`\`
-Before you send a reply: any markdown table, pasted output or list of findings in it becomes \`\`\`ui.`;
+Before sending a reply: replace any markdown table, raw pasted log, or structured findings list with its \`\`\`ui component, and avoid wrapping a single standalone component in an unnecessary \`Card\`.`;
 
 export const WEB_LOOKUPS_OFF =
   "Web lookups are off in this plugin's settings: ImageSearch, Map, Gallery {query} and https images won't load; use workspace files.";
