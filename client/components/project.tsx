@@ -34,7 +34,11 @@ export function Changes({ props }: { props: Props }) {
   const { theme, agentId, blockKey } = useUiRuntime();
   const projectRpc = useProjectRpc();
   const rawTarget = optionalText(props.target);
-  const parsedPaths = parsePathFilter(props.paths);
+  // Keyed by content: parsing returns a fresh object every render, which as an
+  // effect dependency re-ran the fetch on every render (fetch -> setState -> render).
+  const pathsKey = JSON.stringify(props.paths ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const parsedPaths = useMemo(() => parsePathFilter(props.paths), [pathsKey]);
   const [state, setState] = useState<ChangesResult | null>(null);
   const [expandedFile, setExpandedFile] = useState<string | null>(null);
   // Keyed by the request so a new target or path filter starts collapsed again.
@@ -311,7 +315,10 @@ export function PullRequest() {
 export function Threads({ props }: { props: Props }) {
   const { theme, agentId } = useUiRuntime();
   const projectRpc = useProjectRpc();
-  const parsedIds = parseThreadIds(props.ids);
+  // Keyed by content, like parsedPaths in Changes.
+  const idsKey = JSON.stringify(props.ids ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const parsedIds = useMemo(() => parseThreadIds(props.ids), [idsKey]);
   const [state, setState] = useState<ThreadsResult | null>(null);
 
   useEffect(() => {
