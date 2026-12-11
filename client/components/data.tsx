@@ -100,6 +100,18 @@ export function Table({ props }: { props: Props }) {
                     >
                       {isNode(cell) ? (
                         <RenderNode node={cell} />
+                      ) : Array.isArray(cell) ? (
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+                          {cell.map((part, partIdx) =>
+                            isNode(part) ? (
+                              <RenderNode key={partIdx} node={part} />
+                            ) : (
+                              <Text key={partIdx} selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                                {text(part)}
+                              </Text>
+                            ),
+                          )}
+                        </View>
                       ) : (
                         <Text selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
                           {text(cell)}
