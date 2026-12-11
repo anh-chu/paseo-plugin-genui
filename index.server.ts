@@ -124,8 +124,7 @@ export default function contribute(server: PluginServerContext) {
     if (lastUser >= 0 && items[lastUser].type === "user_message" && items[lastUser].text.startsWith(REPAIR_MARKER)) return;
     const reply = items
       .slice(lastUser + 1)
-      .flatMap((item) => (item.type === "assistant_message" ? [item.text] : []))
-      .join("\n\n");
+      .flatMap((item) => (item.type === "assistant_message" ? [item.text] : []));
     const request = await repairRequest(reply, (req) => loadAgentFile(paseo, event.agent.id, req.path, req));
     if (request !== null) await agent.send(request);
   });
