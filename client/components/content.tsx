@@ -137,7 +137,7 @@ export function Metric({ props }: { props: Props }) {
         gap: 2,
       }}
     >
-      <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{label}</RNText>
+      <RNText selectable style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{label}</RNText>
       <RNText
         selectable
         style={{
@@ -149,7 +149,7 @@ export function Metric({ props }: { props: Props }) {
         {value}
       </RNText>
       {note ? (
-        <RNText style={{ color: toneMutedColor(theme, t), fontSize: 11.5 }}>{note}</RNText>
+        <RNText selectable style={{ color: toneMutedColor(theme, t), fontSize: 11.5 }}>{note}</RNText>
       ) : null}
     </View>
   );
