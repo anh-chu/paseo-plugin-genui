@@ -343,11 +343,21 @@ export function File({ props }: { props: Props }) {
   const label = line !== null ? `${filePath}:${Math.round(line)}` : filePath;
 
   const onWeb = Platform.OS === "web";
+  const openFileAtPath = () => {
+    if (openFile) void openFile(filePath, line ?? undefined);
+  };
   const chip = (
     <Pressable
       accessibilityRole="button"
-      onPress={() => {
-        if (!onWeb && openFile) void openFile(filePath, line ?? undefined);
+      onPress={(event) => {
+        if (!onWeb) {
+          openFileAtPath();
+          return;
+        }
+        // RN Web's Pressable stops click propagation, so the anchor's onClick never runs.
+        // Prevent the anchor's href from navigating the whole window to the raw file path.
+        (event as unknown as { preventDefault?: () => void }).preventDefault?.();
+        openFileAtPath();
       }}
       style={{
         alignSelf: "flex-start",
@@ -380,7 +390,7 @@ export function File({ props }: { props: Props }) {
       style: { display: "contents" },
       onClick: (event: { preventDefault(): void }) => {
         event.preventDefault();
-        if (openFile) void openFile(filePath, line ?? undefined);
+        openFileAtPath();
       },
     },
     chip,
