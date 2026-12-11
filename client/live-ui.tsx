@@ -1,9 +1,10 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { openExternalUrl, usePaseo, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
-import { Icon, copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
+import { copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActionButton, CodeWell, HighlightedCodeText, InlineNotice, MONO_FONT, RADIUS, StatusPill } from "./components/design";
 import {
   collectLoads,
   compileStreaming,
@@ -233,68 +234,53 @@ function SourceFooter({
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const toast = useToast();
 
   return (
-    <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         {label ? (
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: MONO_FONT }}>
             {label}
           </Text>
         ) : (
           <View />
         )}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {diagnostics.length > 0 ? (
-            <Text style={{ color: theme.colors.statusWarning, fontSize: 11 }}>
-              {diagnostics.length} warning{diagnostics.length === 1 ? "" : "s"}
-            </Text>
+            <StatusPill
+              label={`${diagnostics.length} warning${diagnostics.length === 1 ? "" : "s"}`}
+              tone="warn"
+              compact
+              theme={theme}
+            />
           ) : null}
-          <Pressable
+          <ActionButton
+            variant="ghost"
+            size="xs"
+            icon="Code"
+            label={`${open ? "Hide source" : "Source"}${fileCount > 0 ? ` (${fileCount} file${fileCount === 1 ? "" : "s"})` : ""}`}
+            theme={theme}
             onPress={() => setOpen((o) => !o)}
-            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-          >
-            <Icon name="Code" size={11} color={theme.colors.foregroundMuted} />
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-              {open ? "Hide source" : "Source"}
-              {fileCount > 0 ? ` (${fileCount} file${fileCount === 1 ? "" : "s"})` : ""}
-            </Text>
-          </Pressable>
+          />
         </View>
       </View>
       {open ? (
-        <View
-          style={{
-            borderRadius: 8,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface2,
-            padding: 10,
-            gap: 8,
-          }}
-        >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>Spec source</Text>
-            <Pressable
-              onPress={() => {
-                void copyText(source).then(
-                  () => toast.show("Source copied", { variant: "success" }),
-                  () => toast.error("Could not copy"),
-                );
+        <CodeWell title="Spec source" icon="Code" copyValue={source} copyToast="Source copied" theme={theme}>
+          <ScrollView horizontal>
+            <View style={{ padding: 11 }}>
+              <HighlightedCodeText code={source} theme={theme} fontSize={11.5} lineHeight={17.5} />
+            </View>
+          </ScrollView>
+          {diagnostics.length > 0 ? (
+            <View
+              style={{
+                paddingHorizontal: 11,
+                paddingVertical: 8,
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+                gap: 3,
               }}
             >
-              <Icon name="Copy" size={12} color={theme.colors.foregroundMuted} />
-            </Pressable>
-          </View>
-          <Text
-            selectable
-            style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 11.5 }}
-          >
-            {source}
-          </Text>
-          {diagnostics.length > 0 ? (
-            <View style={{ gap: 2 }}>
               {diagnostics.map((d, i) => (
                 <Text
                   key={i}
@@ -303,7 +289,7 @@ function SourceFooter({
                       d.severity === "error"
                         ? theme.colors.statusDanger
                         : theme.colors.statusWarning,
-                    fontFamily: "monospace",
+                    fontFamily: MONO_FONT,
                     fontSize: 11,
                   }}
                 >
@@ -312,7 +298,7 @@ function SourceFooter({
               ))}
             </View>
           ) : null}
-        </View>
+        </CodeWell>
       ) : null}
     </View>
   );
@@ -448,27 +434,17 @@ export function SpecBlockView({
       );
     }
     return (
-      <View
-        style={{
-          borderRadius: 10,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.statusDanger,
-          backgroundColor: theme.colors.surface1,
-          padding: 12,
-          gap: 6,
-        }}
-      >
-        <Text style={{ color: theme.colors.statusDanger, fontSize: 12.5, fontWeight: "600" }}>
-          This UI couldn&apos;t be rendered
-        </Text>
-        {result.diagnostics.map((d, idx) => (
-          <Text
-            key={idx}
-            style={{ color: theme.colors.foregroundMuted, fontFamily: "monospace", fontSize: 11.5 }}
-          >
-            {d.line}:{d.column} {d.severity}: {d.message}
-          </Text>
-        ))}
+      <View style={{ gap: 8 }}>
+        <InlineNotice tone="bad" icon="AlertTriangle" title="This UI couldn't be rendered" theme={theme}>
+          {result.diagnostics.map((d, idx) => (
+            <Text
+              key={idx}
+              style={{ color: theme.colors.foregroundMuted, fontFamily: MONO_FONT, fontSize: 11.5 }}
+            >
+              {d.line}:{d.column} {d.severity}: {d.message}
+            </Text>
+          ))}
+        </InlineNotice>
         <SourceFooter source={code} diagnostics={result.diagnostics} fileCount={0} theme={theme} />
       </View>
     );

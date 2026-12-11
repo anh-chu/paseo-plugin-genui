@@ -274,6 +274,13 @@ function looksLikePatch(text: string): boolean {
   return /^@@ -\d/m.test(text) || (/^--- /m.test(text) && /^\+\+\+ /m.test(text)) || /^diff --git /m.test(text);
 }
 
+/** Multi-line snippet or single-line code statement, as opposed to a prose fix description. */
+function looksLikeCode(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.includes("\n")) return true;
+  return /[;{}]|=>|^\s*(?:const|let|var|return|import|export|if|for|while|def|class|fn)\b/.test(trimmed);
+}
+
 /** `src/a.ts:12:3`, `src/a.ts:12` or `src/a.ts(12,3)` → its parts; anything else is all path. */
 function splitLocation(raw: string): { file: string; line: number | null; column: number | null } {
   const match = /^(.+?)(?::(\d+)(?::(\d+))?|\((\d+),(\d+)\))$/.exec(raw.trim());
@@ -304,8 +311,9 @@ function listFinding(item: Value): { finding: Finding; scale: SeverityScale | nu
   const located = where === null ? null : splitLocation(where);
   const fixText = str(fields.fix) ?? str(fields.suggestion);
   const patch = fixText !== null && looksLikePatch(fixText);
-  // A review's `fix` is the reviewer's proposal in prose; elsewhere it is code to apply.
-  const proposal = fixText !== null && !patch && (fields.issue !== undefined || fields.area !== undefined);
+  // A review's `fix` or a single-line prose description is a proposal; multi-line or code-like text is code.
+  const proposal =
+    fixText !== null && !patch && (fields.issue !== undefined || fields.area !== undefined || !looksLikeCode(fixText));
   return {
     finding: finding({
       severity,
@@ -1043,9 +1051,11 @@ export function fixThisMessage(item: Finding, path: string | null = item.file): 
 const FIX_ALL_LINES = 40;
 
 /**
- * What "Fix all N" sends: the count per severity, then one line per finding
- * (most severe first), cut after FIX_ALL_LINES. Findings with a status are
- * called open, and `subject` names the review they come from.
+ * What "Fix all N" sends: the count per severity, then one line per open
+ * finding (most severe first), cut after FIX_ALL_LINES. Already-fixed,
+ * confirmed, rejected, and won't-fix findings are excluded; returns "" when
+ * nothing needs a fix. Findings with a lifecycle status are called open, and
+ * `subject` names the review they come from.
  */
 export function fixAllMessage(
   findings: readonly Finding[],
@@ -1053,7 +1063,9 @@ export function fixAllMessage(
   path: (item: Finding) => string | null = (item) => item.file,
   subject: string | null = null,
 ): string {
-  const sorted = sortFindings(findings);
+  const actionable = findings.filter(needsFix);
+  if (actionable.length === 0) return "";
+  const sorted = sortFindings(actionable);
   const counts = countSeverities(sorted);
   const breakdown = SEVERITIES.filter((severity) => counts[severity] > 0)
     .map((severity) => severityCount(severity, scale, counts[severity]))
@@ -1065,7 +1077,7 @@ export function fixAllMessage(
     return `- ${where === "" ? "" : `${where} `}${severityLabel(item.severity, scale)}: ${item.title}${rule}${deferred}`;
   });
   const more = sorted.length - lines.length;
-  const open = hasLifecycle(sorted) ? "open " : "";
+  const open = hasLifecycle(findings) ? "open " : "";
   const source = subject === null ? "" : ` from the ${subject} review`;
   return [
     `Fix all ${sorted.length} ${open}${sorted.length === 1 ? "finding" : "findings"}${source} (${breakdown}):`,

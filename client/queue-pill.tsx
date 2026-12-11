@@ -2,10 +2,10 @@
 // queued parts, then send them or clear them.
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { PluginButtonContentProps, PluginButtonRegistration } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/react-native";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { composeReply } from "../shared/logic/reply";
+import { ActionButton } from "./components/design";
 import { clearQueue, knownQueueAgents, queueOf, setQueued, subscribeQueues, useReplyQueue } from "./reply-queue";
 
 export function registerQueuePills(client: PluginClientContext): () => void {
@@ -80,43 +80,41 @@ function QueuePopover({
   return (
     <View style={{ gap: 8, padding: 12, maxWidth: 420 }}>
       {queue.map((item) => (
-        <View key={item.id} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+        <View key={item.id} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
           <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{item.text}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Remove" onPress={() => setQueued(agentId, item.id, null)}>
-            <Icon name="Trash2" size={13} color={theme.colors.foregroundMuted} />
-          </Pressable>
+          <ActionButton
+            variant="ghost"
+            size="xs"
+            icon="Trash2"
+            accessibilityLabel="Remove"
+            theme={theme}
+            onPress={() => setQueued(agentId, item.id, null)}
+          />
         </View>
       ))}
       <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
-        <Pressable
-          accessibilityRole="button"
+        <ActionButton
+          variant="primary"
+          size="sm"
+          label="Send now"
+          theme={theme}
           onPress={() => {
             const text = composeReply(queueOf(agentId).map((item) => item.text), null);
             if (text === "") return;
             void send(text).then(() => clearQueue(agentId));
             close();
           }}
-          style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: theme.colors.accent }}
-        >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>Send now</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
+        />
+        <ActionButton
+          variant="outline"
+          size="sm"
+          label="Clear"
+          theme={theme}
           onPress={() => {
             clearQueue(agentId);
             close();
           }}
-          style={{
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            borderRadius: 8,
-            backgroundColor: theme.colors.surface2,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-          }}
-        >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>Clear</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );

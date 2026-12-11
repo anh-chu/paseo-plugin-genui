@@ -4,6 +4,7 @@ import type { ComponentName } from "../shared/core/catalog";
 import { defineClass } from "../shared/core/define-class";
 import type { UiNode } from "../shared/core/types";
 import { text, type Props } from "../shared/logic/values";
+import { InlineNotice, RADIUS } from "./components/design";
 import { useUiRuntime } from "./runtime";
 
 export interface GroupedButton {
@@ -26,20 +27,11 @@ export function registerRenderers(
 export function ErrorLine({ message }: { message: string }) {
   const { theme } = useUiRuntime();
   return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.statusDanger,
-        backgroundColor: theme.colors.surface1,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-      }}
-    >
-      <Text selectable style={{ color: theme.colors.statusDanger, fontSize: 12 }}>
+    <InlineNotice tone="bad" icon="AlertTriangle">
+      <Text selectable style={{ color: theme.colors.statusDanger, fontSize: 12, lineHeight: 17 }}>
         {message}
       </Text>
-    </View>
+    </InlineNotice>
   );
 }
 
@@ -54,10 +46,10 @@ export function LoadingPlaceholder({
   return (
     <View
       style={{
-        borderRadius: 8,
+        borderRadius: RADIUS.md,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface1,
+        backgroundColor: theme.colors.surface0,
         paddingHorizontal: 12,
         paddingVertical: 10,
       }}
