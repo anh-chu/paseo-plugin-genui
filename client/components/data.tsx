@@ -53,8 +53,8 @@ export function Table({ props }: { props: Props }) {
 
   return (
     <InTableContext.Provider value={true}>
-      <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={overflow || !compact} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)} onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
+      <View style={{ width: "100%", minWidth: 0 }}>
+      <ScrollView horizontal style={{ width: "100%", minWidth: 0 }} showsHorizontalScrollIndicator={overflow || !compact} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)} onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
         <View
           style={{
             width: tableWidth || undefined,
@@ -245,7 +245,7 @@ export function Chart({ props }: { props: Props }) {
     const allNums = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
     const maxVal = Math.max(1, ...allNums);
     return (
-      <ScrollView horizontal>
+      <ScrollView horizontal style={{ width: "100%", minWidth: 0 }}>
         <View style={{ gap: 4 }}>
           <View style={{ flexDirection: "row", gap: 4, paddingLeft: 80 }}>
             {labels.map((l, idx) => (
@@ -728,7 +728,7 @@ export function CalendarHeatmap({ props }: { props: Props }) {
           {stats.peak ? ` · peak ${formatNumber(stats.peak.value)} (${dayLabel(stats.peak.day)})` : ""}
         </Text>
       </View>
-      <ScrollView horizontal>
+      <ScrollView horizontal style={{ width: "100%", minWidth: 0 }}>
         <View style={{ flexDirection: "row", gap: 3 }}>
           {Array.from({ length: Math.min(53, layout.weeks) }, (_, w) => (
             <View key={w} style={{ gap: 3 }}>
@@ -886,7 +886,7 @@ export function Code({ props }: { props: Props }) {
       {wrap ? (
         <View style={{ padding: 10 }}>{codeText}</View>
       ) : (
-        <ScrollView horizontal>
+        <ScrollView horizontal style={{ width: "100%", minWidth: 0 }}>
           <View style={{ padding: 10 }}>{codeText}</View>
         </ScrollView>
       )}
@@ -929,7 +929,7 @@ export function Snippet({ props }: { props: Props }) {
           {filePath}:{Math.round(from)}
         </Text>
       </Pressable>
-      <ScrollView horizontal>
+      <ScrollView horizontal style={{ width: "100%", minWidth: 0 }}>
         <View style={{ padding: 10, gap: 1 }}>
           {lines.map((line, idx) => (
             <View key={idx} style={{ flexDirection: "row", gap: 10 }}>
@@ -977,7 +977,7 @@ export function Diff({ props }: { props: Props }) {
         overflow: "hidden",
       }}
     >
-      <ScrollView horizontal>
+      <ScrollView horizontal style={{ width: "100%", minWidth: 0 }}>
         <View style={{ paddingVertical: 8, minWidth: "100%" }}>
           {lines.map((line, idx) => {
             const added = line.startsWith("+") && !line.startsWith("+++");

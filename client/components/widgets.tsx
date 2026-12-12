@@ -647,7 +647,7 @@ export function Board({ props }: { props: Props }) {
   const board = parsed.value;
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
       <View style={{ flexDirection: "row", gap: 10 }}>
         {board.columns.map((col) => (
           <View

@@ -745,9 +745,9 @@ export function EditableTable({ props }: { props: Props }) {
   const label = optionalText(props.label);
 
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 6, minWidth: 0 }}>
       <FieldLabel label={label} />
-      <ScrollView horizontal>
+      <ScrollView horizontal style={{ width: "100%", minWidth: 0 }}>
         <View
           style={{
             borderRadius: 8,
