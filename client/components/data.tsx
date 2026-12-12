@@ -118,14 +118,14 @@ export function Table({ props }: { props: Props }) {
                               <RenderNode key={partIdx} node={part} />
                             ) : (
                               <Text key={partIdx} selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
-                                {text(part)}
+                                <InlineMarkdown text={text(part)} theme={theme} />
                               </Text>
                             ),
                           )}
                         </View>
                       ) : (
                         <Text selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
-                          {text(cell)}
+                          <InlineMarkdown text={text(cell)} theme={theme} />
                         </Text>
                       )}
                     </View>
