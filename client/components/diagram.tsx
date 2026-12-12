@@ -177,7 +177,7 @@ export function Diagram({ props }: { props: Props }) {
           </Text>
         </View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
           <View style={box}>
             <View
               style={{

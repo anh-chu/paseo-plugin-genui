@@ -214,8 +214,8 @@ export function LiveUi({
 
   return (
     <UiRuntimeContext.Provider value={runtime}>
-      <View style={{ gap: 6, marginVertical: 4 }}>
-        <View style={{ gap: compact ? 8 : 10 }}>
+      <View style={{ gap: 6, marginVertical: 4, minWidth: 0, maxWidth: "100%" }}>
+        <View style={{ gap: compact ? 8 : 10, minWidth: 0 }}>
           <RenderNodes nodes={roots} isolate />
         </View>
         <SourceFooter
