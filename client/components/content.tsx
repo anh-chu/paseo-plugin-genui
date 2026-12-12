@@ -227,9 +227,9 @@ export function KeyValue({ props }: { props: Props }) {
           ) : (
             <RNText
               selectable
-              style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1, textAlign: "right" }}
+              style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1, minWidth: 0, textAlign: "right" }}
             >
-              {text(v)}
+              <InlineMarkdown text={text(v)} theme={theme} />
             </RNText>
           )}
         </View>
