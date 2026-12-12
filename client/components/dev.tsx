@@ -148,7 +148,7 @@ export function Logs({ props }: { props: Props }) {
           }}
         />
       </View>
-      <ScrollView horizontal>
+      <ScrollView horizontal style={{ width: "100%", minWidth: 0 }}>
         <View style={{ padding: 10, gap: 2 }}>
           {shown.map((line) => {
             const color =
