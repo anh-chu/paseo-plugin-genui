@@ -39,3 +39,39 @@ describe("parseInline underscores", () => {
     expect(parseInline("a __bold__ word")[1]).toEqual({ kind: "bold", text: "bold" });
   });
 });
+
+describe("parseInline balanced link parens and spaced asterisks", () => {
+  it("preserves balanced parentheses in Markdown link URLs", () => {
+    expect(parseInline("see [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) now")).toEqual([
+      { kind: "text", text: "see " },
+      { kind: "link", text: "Foo", url: "https://en.wikipedia.org/wiki/Foo_(bar)" },
+      { kind: "text", text: " now" },
+    ]);
+    expect(parseInline("(see [docs](https://paseo.sh/docs))")).toEqual([
+      { kind: "text", text: "(see " },
+      { kind: "link", text: "docs", url: "https://paseo.sh/docs" },
+      { kind: "text", text: ")" },
+    ]);
+  });
+
+  it("preserves asterisks bordered by whitespace while keeping valid emphasis", () => {
+    expect(parseInline("5 * 3 * 2")).toEqual([{ kind: "text", text: "5 * 3 * 2" }]);
+    expect(parseInline("* 3 *")).toEqual([{ kind: "text", text: "* 3 *" }]);
+    expect(parseInline("** padded **")).toEqual([{ kind: "text", text: "** padded **" }]);
+    expect(parseInline("*")).toEqual([{ kind: "text", text: "*" }]);
+    expect(parseInline("*a* and *important* and **bold**")).toEqual([
+      { kind: "italic", text: "a" },
+      { kind: "text", text: " and " },
+      { kind: "italic", text: "important" },
+      { kind: "text", text: " and " },
+      { kind: "bold", text: "bold" },
+    ]);
+  });
+
+  it("handles long unclosed link destinations without catastrophic backtracking", () => {
+    const input = `[a](${"a".repeat(20_000)}`;
+    const start = Date.now();
+    expect(parseInline(input)).toEqual([{ kind: "text", text: input }]);
+    expect(Date.now() - start).toBeLessThan(500);
+  });
+});
