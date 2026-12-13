@@ -96,6 +96,10 @@ export default function contribute(server: PluginServerContext) {
   };
 
   server.before("agent.create", async ({ request }) => {
+    // Surfaces that draw replies as plain Markdown (paseo-bots chats) show ```ui blocks as raw code,
+    // so their agents must not be told to write them. Any agent can opt out with genui.instructions=off.
+    const labels = (request as { labels?: Record<string, string> }).labels ?? {};
+    if (labels["genui.instructions"] === "off" || "paseo-bots.bot" in labels) return;
     const current = await settings.read();
     if (current.status === "ready" && !current.values.autoInstructions) return;
     const webOn = current.status === "ready" ? current.values.webLookups : true;
