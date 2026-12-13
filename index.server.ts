@@ -2,6 +2,11 @@ import { mkdir } from "node:fs/promises";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER, turnReply } from "./shared/fallback";
 import { buildFullInstructions, GENUI_MARKER } from "./shared/instructions";
+
+/** Put this in an agent's system prompt to keep the GenUI instructions out of it. */
+const GENUI_OFF_MARKER = "[paseo-plugin-genui:off]";
+/** paseo-bots opens every bot chat's system prompt with this line (shared/bot.ts promptSections). */
+const PASEO_BOTS_PERSONA = /^You are .+, a personal bot running inside Paseo\./;
 import {
   appendDemoRpc,
   checkUiRpc,
@@ -97,9 +102,11 @@ export default function contribute(server: PluginServerContext) {
 
   server.before("agent.create", async ({ request }) => {
     // Surfaces that draw replies as plain Markdown (paseo-bots chats) show ```ui blocks as raw code,
-    // so their agents must not be told to write them. Any agent can opt out with genui.instructions=off.
-    const labels = (request as { labels?: Record<string, string> }).labels ?? {};
-    if (labels["genui.instructions"] === "off" || "paseo-bots.bot" in labels) return;
+    // so their agents must not be told to write them. The agent.create payload carries only config and
+    // env (no labels), so read the system prompt: paseo-bots always opens it with its persona line, and
+    // any agent can opt out by putting GENUI_OFF_MARKER in its system prompt.
+    const prompt = request.config.systemPrompt ?? "";
+    if (prompt.includes(GENUI_OFF_MARKER) || PASEO_BOTS_PERSONA.test(prompt)) return;
     const current = await settings.read();
     if (current.status === "ready" && !current.values.autoInstructions) return;
     const webOn = current.status === "ready" ? current.values.webLookups : true;
