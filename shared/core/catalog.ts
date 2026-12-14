@@ -396,7 +396,7 @@ export const COMPONENTS = {
   Sources: {
     group: "Content",
     params: [{ name: "links", kind: "list" }],
-    summary: "https URLs or {url, title?, note?}",
+    summary: "http(s) URLs or {url, title?, note?}",
   },
   List: {
     group: "Content",

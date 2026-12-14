@@ -309,3 +309,20 @@ describe("Draft", () => {
     expect(CODE_WORK_INSTRUCTIONS).toContain("Draft(markdown, title)");
   });
 });
+
+describe("Sources", () => {
+  it("renders http sources in the markdown fallback", async () => {
+    const md = await renderReplyMarkdown(
+      [
+        "```ui",
+        'Sources(["http://git.example.com/group/project/-/merge_requests/2"])',
+        "```",
+      ].join("\n"),
+      (req) => loadGalleryFile(req.path, req),
+    );
+
+    expect(md).toContain("http://git.example.com/group/project/-/merge_requests/2");
+    expect(md).not.toContain("not an https link");
+    expect(md).not.toContain("not an http(s) link");
+  });
+});
