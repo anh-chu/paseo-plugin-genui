@@ -385,10 +385,13 @@ function EdgeView({ edge, theme }: { edge: LaidOutEdge; theme: PluginTheme }) {
             position: "absolute",
             left: edge.arrowAt.x - ARROW,
             top: edge.arrowAt.y - ARROW,
-            width: ARROW * 2,
-            height: ARROW * 2,
-            borderRadius: ARROW,
-            backgroundColor: color,
+            width: 0,
+            height: 0,
+            borderWidth: ARROW,
+            borderTopColor: edge.arrowAt.direction === "down" ? color : "transparent",
+            borderBottomColor: edge.arrowAt.direction === "up" ? color : "transparent",
+            borderLeftColor: edge.arrowAt.direction === "right" ? color : "transparent",
+            borderRightColor: edge.arrowAt.direction === "left" ? color : "transparent",
           }}
         />
       ) : null}
