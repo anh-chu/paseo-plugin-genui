@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER, turnReply } from "./shared/fallback";
+import { shouldSkipSpawnedAgent } from "./shared/agent-scope";
 import { buildFullInstructions, GENUI_MARKER } from "./shared/instructions";
 
 import { GENUI_OFF_ENV, genuiOptedOut } from "./shared/opt-out";
@@ -109,10 +110,15 @@ export default function contribute(server: PluginServerContext) {
     }
     const current = await settings.read();
     if (current.status === "ready" && !current.values.autoInstructions) return;
-    const webOn = current.status === "ready" ? current.values.webLookups : true;
-    const extraFolders = current.status === "ready" ? parseFolders(current.values.extraFolders) : [];
     const existing = request.config.systemPrompt ?? "";
     if (existing.includes(GENUI_MARKER)) return;
+    // Creation hooks do not expose parent labels. Defer instruction delivery
+    // for new agents only; the open hook can inspect their creation labels.
+    if (current.status === "ready" && current.values.skipSpawnedAgents) {
+      return { ...request, metadata: { ...request.metadata, "genui.deferredInstructions": true } };
+    }
+    const webOn = current.status === "ready" ? current.values.webLookups : true;
+    const extraFolders = current.status === "ready" ? parseFolders(current.values.extraFolders) : [];
     return {
       ...request,
       config: {
@@ -165,6 +171,16 @@ export default function contribute(server: PluginServerContext) {
     await mkdir(storageDir, { recursive: true }).catch(() => undefined);
     return {
       ...request,
+      ...(request.metadata["genui.deferredInstructions"] === true && renderTool &&
+        !shouldSkipSpawnedAgent(true, request.labels) ? {
+          appendSystemPrompt: [
+            ...(request.appendSystemPrompt ?? []),
+            buildFullInstructions(
+              current.status === "ready" ? current.values.webLookups : true,
+              current.status === "ready" ? parseFolders(current.values.extraFolders) : [],
+            ),
+          ],
+        } : {}),
       tools: renderTool ? [...request.tools, renderUiTool] : request.tools,
       env: {
         ...env,

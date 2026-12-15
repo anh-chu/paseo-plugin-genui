@@ -84,3 +84,7 @@ paseo plugin reload genui
 ## License
 
 [Apache-2.0](LICENSE). Original DSL, component catalog, and gallery examples by [ComicBit](https://github.com/ComicBit/bb-plugin-genui). Excalifont is under the SIL Open Font License (`assets/fonts/Excalifont-OFL.txt`).
+
+### Spawned agents
+
+The opt-in **Skip agents started by other agents** setting omits automatic instructions for new agents with a `paseo.parent-agent-id` creation label. It defaults off. Top-level agents and user-facing handoffs labeled `usage-router=handoff` keep the reference. Existing agents are unchanged.
