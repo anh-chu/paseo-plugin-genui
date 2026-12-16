@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { openExternalUrl, usePaseo, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { openExternalUrl, useAgent, usePaseo, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +21,14 @@ import { RenderNodes } from "./render";
 import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
 import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
 import { UiRuntimeContext, type UiRuntime } from "./runtime";
-import { canRenderWebIframe, mountSandboxedAppIframe, openWorkspaceFile, readStorage, writeStorage } from "./web";
+import {
+  canRenderWebIframe,
+  mountSandboxedAppIframe,
+  openWorkspaceFile,
+  readStorage,
+  writeStorage,
+  type WorkspaceLayout,
+} from "./web";
 
 function readStoredValues(storageKey: string): Record<string, Value> {
   const raw = readStorage(storageKey);
@@ -516,10 +523,26 @@ export function TimelineBlockItem({
   theme,
   layout,
   playAudio,
+  workspaceLayout,
 }: PluginTimelineItemProps<GenUiBlockData> & {
   playAudio: UiRuntime["playAudio"];
+  workspaceLayout?: WorkspaceLayout;
 }) {
   const paseo = usePaseo();
+  const agent = useAgent(agentId, ({ cwd, workspaceId }) => ({ cwd, workspaceId }));
+  const toast = useToast();
+  const openFile = useCallback(
+    (path: string, line?: number) => {
+      try {
+        if (openWorkspaceFile(path, line, agent, workspaceLayout)) return true;
+        toast.error("Could not open the file. Check the path and workspace.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not open the file.");
+      }
+      return false;
+    },
+    [agent, workspaceLayout, toast],
+  );
   const { language, code, complete, fenceIndex, messageId } = item.data;
   const stateKey = `paseo.genui:${agentId}:${messageId ?? timestamp.getTime()}:${fenceIndex}`;
 
@@ -541,7 +564,7 @@ export function TimelineBlockItem({
       stateKey={stateKey}
       scope={{ agentId }}
       send={send}
-      openFile={layout.platform === "web" ? openWorkspaceFile : null}
+      openFile={layout.platform === "web" ? openFile : null}
       playAudio={playAudio}
       theme={theme}
       compact={layout.compact}

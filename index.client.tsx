@@ -17,6 +17,7 @@ import {
   GalleryWorkspacePanel,
 } from "./client/gallery";
 import { TimelineBlockItem, TimelineTextItem } from "./client/live-ui";
+import type { WorkspaceLayout } from "./client/web";
 import { registerQueuePills } from "./client/queue-pill";
 import { GenUiSettingsScreen } from "./client/settings";
 
@@ -31,6 +32,8 @@ export default function contribute(client: PluginClientContext) {
     await client.playAudio({ base64, mimeType });
   };
 
+  const host = client as PluginClientContext & { workspaceLayout?: WorkspaceLayout };
+  const workspaceLayout = host.workspaceLayout?.bind(host);
   const removeQueuePills = registerQueuePills(client);
 
   client.addTimelineTransformer({
@@ -45,7 +48,7 @@ export default function contribute(client: PluginClientContext) {
     kind: GENUI_BLOCK_KIND,
     version: 1,
     schema: genuiBlockDataSchema,
-    Component: (props) => <TimelineBlockItem {...props} playAudio={playAudio} />,
+    Component: (props) => <TimelineBlockItem {...props} playAudio={playAudio} workspaceLayout={workspaceLayout} />,
   });
 
   client.addTimelineRenderer({
