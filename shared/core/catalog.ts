@@ -146,6 +146,7 @@ export const COMPONENTS = {
       { name: "path", kind: "string" },
       { name: "line", kind: "number", optional: true },
     ],
+    summary: "open a workspace file, optionally at a 1-based source line (omit for Markdown preview)",
   },
   Table: {
     group: "Data",
