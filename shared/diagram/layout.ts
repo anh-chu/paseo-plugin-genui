@@ -491,9 +491,11 @@ type SequenceRow = { text: string; left: number; width: number } & (
       style: MessageStyle;
       arrow: ArrowHead;
       pointsRight: boolean;
+      markerLeft: number;
     }
 );
 
+export const SEQUENCE_MARKER_SIZE = 10;
 const SEQ_ROW = 44;
 const SEQ_HEADER = 40;
 const SEQ_GAP = 40;
@@ -527,6 +529,11 @@ export function layoutSequence({ participants, events }: SequenceDiagram): Seque
     const self = event.from === event.to;
     const left = self ? labelLeft(from) : Math.min(from, to);
     const span = Math.abs(to - from);
+    const pointsRight = to > from;
+    let markerLeft = pointsRight ? span - SEQUENCE_MARKER_SIZE : 0;
+    if (event.arrow === "cross") {
+      markerLeft = (pointsRight ? span : 0) - SEQUENCE_MARKER_SIZE / 2;
+    }
     return {
       kind: "message",
       text: event.text,
@@ -537,7 +544,8 @@ export function layoutSequence({ participants, events }: SequenceDiagram): Seque
       lineWidth: self ? 24 : span,
       style: event.style,
       arrow: event.arrow,
-      pointsRight: to > from,
+      pointsRight,
+      markerLeft,
     };
   });
 

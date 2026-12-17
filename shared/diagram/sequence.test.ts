@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutSequence } from "./layout";
+import { layoutSequence, SEQUENCE_MARKER_SIZE } from "./layout";
 import { parseSequence } from "./sequence";
 
 describe("sequence message layout", () => {
@@ -41,4 +41,25 @@ it.each([
   expect(row).toMatchObject({ style, arrow, pointsRight });
   const endpoint = row.left + row.lineLeft + (row.pointsRight ? row.lineWidth : 0);
   expect(endpoint).toBe(columns.find((column) => column.id === message.slice(-1))!.centerX);
+});
+
+it.each([
+  ["A-xB", 1],
+  ["B--xA", 0],
+  ["A-xA", 0],
+  ["B--xB", 1],
+  ["A->>B", 1],
+  ["B-->>A", 0],
+] as const)("aligns the cross center or arrow tip with the receiver for %s", (message, receiver) => {
+  const diagram = parseSequence(`sequenceDiagram\nparticipant A\nparticipant B\n${message}: test`)!;
+  const { rows, columns } = layoutSequence(diagram);
+  const row = rows[0];
+  if (row.kind !== "message") throw new Error("Expected a message");
+  const left = row.left + row.lineLeft + row.markerLeft;
+  const target = columns[receiver].centerX;
+  if (message.includes("x")) {
+    expect(left + SEQUENCE_MARKER_SIZE / 2).toBe(target);
+  } else {
+    expect(receiver === 1 ? left + SEQUENCE_MARKER_SIZE : left).toBe(target);
+  }
 });

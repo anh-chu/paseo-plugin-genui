@@ -5,6 +5,7 @@ import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
   EDGE_LABEL_FONT,
+  SEQUENCE_MARKER_SIZE,
   layoutFlowchart,
   layoutSequence,
   type FlowLayout,
@@ -496,8 +497,8 @@ function SequenceView({ layout, theme }: { layout: SequenceLayout; theme: Plugin
                       style={{
                         position: "absolute",
                         bottom: -4.25,
-                        alignSelf: row.pointsRight ? "flex-end" : "flex-start",
-                        width: 10,
+                        left: row.markerLeft,
+                        width: SEQUENCE_MARKER_SIZE,
                         height: 10,
                         transform: [{ scaleX: row.pointsRight ? 1 : -1 }],
                       }}
@@ -522,7 +523,7 @@ function SequenceMarker({ arrow, color }: { arrow: Exclude<ArrowHead, "none">; c
         style={{
           width: 0,
           height: 0,
-          borderLeftWidth: 10,
+          borderLeftWidth: SEQUENCE_MARKER_SIZE,
           borderTopWidth: 5,
           borderBottomWidth: 5,
           borderColor: "transparent",
@@ -551,7 +552,14 @@ function SequenceMarker({ arrow, color }: { arrow: Exclude<ArrowHead, "none">; c
       {["45deg", "-45deg"].map((rotate) => (
         <View
           key={rotate}
-          style={{ position: "absolute", top: 4, width: 10, height: 2, backgroundColor: color, transform: [{ rotate }] }}
+          style={{
+            position: "absolute",
+            top: 4,
+            width: SEQUENCE_MARKER_SIZE,
+            height: 2,
+            backgroundColor: color,
+            transform: [{ rotate }],
+          }}
         />
       ))}
     </>
