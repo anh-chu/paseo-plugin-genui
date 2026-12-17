@@ -12,7 +12,7 @@ import {
   type LaidOutEdge,
   type LaidOutNode,
 } from "../../shared/diagram/layout";
-import { parseSequence } from "../../shared/diagram/sequence";
+import { parseSequence, type ArrowHead } from "../../shared/diagram/sequence";
 import { fitRowZoom, zoomIn, zoomOut } from "../../shared/diagram/zoom";
 import { detailFor, parseDetails, type DiagramDetail } from "../../shared/logic/explain-logic";
 import { isNode, text, type Props } from "../../shared/logic/values";
@@ -480,22 +480,80 @@ function SequenceView({ layout, theme }: { layout: SequenceLayout; theme: Plugin
                 <Text style={{ color: foreground, fontSize: 11, textAlign: "center", marginBottom: 4 }}>
                   {row.text}
                 </Text>
-                <View
-                  style={{
-                    marginLeft: row.lineLeft,
-                    width: row.lineWidth,
-                    height: row.self ? 12 : 1.5,
-                    borderColor: accent,
-                    borderBottomWidth: 1.5,
-                    borderTopWidth: row.self ? 1.5 : 0,
-                    borderRightWidth: row.self ? 1.5 : 0,
-                  }}
-                />
+                <View style={{ marginLeft: row.lineLeft, width: row.lineWidth }}>
+                  <View
+                    style={{
+                      height: row.self ? 12 : 1.5,
+                      borderColor: accent,
+                      borderStyle: row.style,
+                      borderBottomWidth: 1.5,
+                      borderTopWidth: row.self ? 1.5 : 0,
+                      borderRightWidth: row.self ? 1.5 : 0,
+                    }}
+                  />
+                  {row.arrow !== "none" && (
+                    <View
+                      style={{
+                        position: "absolute",
+                        bottom: -4.25,
+                        alignSelf: row.pointsRight ? "flex-end" : "flex-start",
+                        width: 10,
+                        height: 10,
+                        transform: [{ scaleX: row.pointsRight ? 1 : -1 }],
+                      }}
+                    >
+                      <SequenceMarker arrow={row.arrow} color={accent} />
+                    </View>
+                  )}
+                </View>
               </>
             )}
           </View>
         ))}
       </View>
     </View>
+  );
+}
+
+function SequenceMarker({ arrow, color }: { arrow: Exclude<ArrowHead, "none">; color: string }) {
+  if (arrow === "filled") {
+    return (
+      <View
+        style={{
+          width: 0,
+          height: 0,
+          borderLeftWidth: 10,
+          borderTopWidth: 5,
+          borderBottomWidth: 5,
+          borderColor: "transparent",
+          borderLeftColor: color,
+        }}
+      />
+    );
+  }
+  if (arrow === "async") {
+    return (
+      <View
+        style={{
+          width: 8,
+          height: 8,
+          marginTop: 1,
+          borderTopWidth: 2,
+          borderRightWidth: 2,
+          borderColor: color,
+          transform: [{ rotate: "45deg" }],
+        }}
+      />
+    );
+  }
+  return (
+    <>
+      {["45deg", "-45deg"].map((rotate) => (
+        <View
+          key={rotate}
+          style={{ position: "absolute", top: 4, width: 10, height: 2, backgroundColor: color, transform: [{ rotate }] }}
+        />
+      ))}
+    </>
   );
 }

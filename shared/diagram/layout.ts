@@ -1,5 +1,5 @@
 import type { Direction, Flowchart, FlowEdge, FlowNode } from "./flowchart";
-import type { SequenceDiagram } from "./sequence";
+import type { ArrowHead, MessageStyle, SequenceDiagram } from "./sequence";
 
 /**
  * Layered layout for a flowchart, computed here rather than in the renderer so
@@ -483,7 +483,15 @@ export interface SequenceLayout {
 
 type SequenceRow = { text: string; left: number; width: number } & (
   | { kind: "note" }
-  | { kind: "message"; self: boolean; lineLeft: number; lineWidth: number }
+  | {
+      kind: "message";
+      self: boolean;
+      lineLeft: number;
+      lineWidth: number;
+      style: MessageStyle;
+      arrow: ArrowHead;
+      pointsRight: boolean;
+    }
 );
 
 const SEQ_ROW = 44;
@@ -527,6 +535,9 @@ export function layoutSequence({ participants, events }: SequenceDiagram): Seque
       self,
       lineLeft: self ? from - left : 0,
       lineWidth: self ? 24 : span,
+      style: event.style,
+      arrow: event.arrow,
+      pointsRight: to > from,
     };
   });
 

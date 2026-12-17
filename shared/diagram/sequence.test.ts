@@ -22,3 +22,23 @@ describe("sequence message layout", () => {
     },
   );
 });
+
+it.each([
+  ["A->>B", "solid", "filled", true],
+  ["B-->>A", "dashed", "filled", false],
+  ["A->>A", "solid", "filled", false],
+  ["B-)A", "solid", "async", false],
+  ["A--)B", "dashed", "async", true],
+  ["A-xB", "solid", "cross", true],
+  ["B--xA", "dashed", "cross", false],
+  ["A->B", "solid", "none", true],
+  ["B-->A", "dashed", "none", false],
+] as const)("routes %s to the receiving lifeline", (message, style, arrow, pointsRight) => {
+  const diagram = parseSequence(`sequenceDiagram\nparticipant A\nparticipant B\n${message}: test`)!;
+  const { rows, columns } = layoutSequence(diagram);
+  const row = rows[0];
+  if (row.kind !== "message") throw new Error("Expected a message");
+  expect(row).toMatchObject({ style, arrow, pointsRight });
+  const endpoint = row.left + row.lineLeft + (row.pointsRight ? row.lineWidth : 0);
+  expect(endpoint).toBe(columns.find((column) => column.id === message.slice(-1))!.centerX);
+});
