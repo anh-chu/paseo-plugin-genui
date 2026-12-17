@@ -1,4 +1,5 @@
 import type { Direction, Flowchart, FlowEdge, FlowNode } from "./flowchart";
+import type { SequenceDiagram } from "./sequence";
 
 /**
  * Layered layout for a flowchart, computed here rather than in the renderer so
@@ -472,18 +473,18 @@ export interface SequenceColumn {
   width: number;
 }
 
-export interface SequenceRow {
-  y: number;
-  height: number;
-}
-
 export interface SequenceLayout {
-  columns: SequenceColumn[];
   rows: SequenceRow[];
-  headerHeight: number;
+  columns: SequenceColumn[];
+  gap: number;
   width: number;
   height: number;
 }
+
+type SequenceRow = { text: string; left: number; width: number } & (
+  | { kind: "note" }
+  | { kind: "message"; self: boolean; lineLeft: number; lineWidth: number }
+);
 
 const SEQ_ROW = 44;
 const SEQ_HEADER = 40;
@@ -494,10 +495,7 @@ const SEQ_MIN_COLUMN = 96;
  * Columns are sized to their own label, not to a shared width: one participant
  * called "Payment gateway" should not push every other column that wide.
  */
-export function layoutSequence(
-  participants: { id: string; label: string; actor: boolean }[],
-  eventCount: number,
-): SequenceLayout {
+export function layoutSequence({ participants, events }: SequenceDiagram): SequenceLayout {
   const columns: SequenceColumn[] = [];
   let cursor = 0;
 
@@ -507,17 +505,37 @@ export function layoutSequence(
     cursor += width + SEQ_GAP;
   }
 
-  const rows = Array.from({ length: eventCount }, (_, index) => ({
-    y: SEQ_HEADER + index * SEQ_ROW,
-    height: SEQ_ROW,
-  }));
+  const width = Math.max(0, cursor - SEQ_GAP);
+  const centers = new Map(columns.map((col) => [col.id, col.centerX]));
+  const labelWidth = Math.min(width, 160);
+  const labelLeft = (center: number) => Math.max(0, Math.min(width - labelWidth, center - labelWidth / 2));
+  const rows = events.map((event): SequenceRow => {
+    if (event.kind === "note") {
+      const center = centers.get(event.over[0]) ?? width / 2;
+      return { kind: "note", text: event.text, left: labelLeft(center), width: labelWidth };
+    }
+    const from = centers.get(event.from)!;
+    const to = centers.get(event.to)!;
+    const self = event.from === event.to;
+    const left = self ? labelLeft(from) : Math.min(from, to);
+    const span = Math.abs(to - from);
+    return {
+      kind: "message",
+      text: event.text,
+      left,
+      width: self ? labelWidth : span,
+      self,
+      lineLeft: self ? from - left : 0,
+      lineWidth: self ? 24 : span,
+    };
+  });
 
   return {
     columns,
     rows,
-    headerHeight: SEQ_HEADER,
-    width: Math.max(0, cursor - SEQ_GAP),
-    height: SEQ_HEADER + eventCount * SEQ_ROW + 12,
+    gap: SEQ_GAP,
+    width,
+    height: SEQ_HEADER + events.length * SEQ_ROW + 12,
   };
 }
 
