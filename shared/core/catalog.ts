@@ -325,7 +325,7 @@ export const COMPONENTS = {
       { name: "icon", kind: "string", optional: true },
     ],
     summary:
-      "no action sends its label as the user's reply; primary for the one main action, destructive for deleting or discarding; icon: lucide name",
+      "no action sends its label as the user's reply; primary for the one main action, destructive for deleting or discarding; icon: lucide name; a button group with Send/Queue shows an optional note field whose text rides along with the pressed button",
   },
   Form: {
     group: "Inputs",

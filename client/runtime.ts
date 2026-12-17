@@ -46,6 +46,16 @@ export function useUiRuntime(): UiRuntime {
   return runtime;
 }
 
+/** The free-text note shown under a button group, shared with its Buttons. */
+export interface ButtonNote {
+  readonly groupId: string;
+  readonly draft: string;
+  setDraft(text: string): void;
+  clearDraft(): void;
+}
+
+export const ButtonNoteContext = createContext<ButtonNote | null>(null);
+
 export const CardDepthContext = createContext(0);
 export const InTableContext = createContext(false);
 
