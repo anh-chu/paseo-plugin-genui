@@ -1,7 +1,7 @@
 import { Icon, TextInput } from "@getpaseo/plugin/client/react-native";
 import { ScrollView } from "../host-scroll";
 import { InlineMarkdown } from "../markdown";
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formMessage } from "../../shared/core/form";
 import type { Action, Scalar, UiNode, Value } from "../../shared/core/types";
@@ -26,7 +26,7 @@ import {
   stepRange,
 } from "../../shared/logic/fieldLogic";
 import { resolveIconName } from "../../shared/logic/icons";
-import { buttonSendState } from "../../shared/logic/button-state";
+import { appendNote, buttonSendState, groupWantsNote } from "../../shared/logic/button-state";
 import {
   finiteNumber,
   formatNumber,
@@ -41,7 +41,7 @@ import {
 } from "../../shared/logic/values";
 import { ErrorLine, RenderNodes, type GroupedButton } from "../node-renderer";
 import { DISMISSED_ANSWER } from "../../shared/logic/answer";
-import { propsKey, useUiRuntime } from "../runtime";
+import { ButtonNoteContext, propsKey, usePersistedState, useUiRuntime } from "../runtime";
 import { useItemFeedback } from "./feedback";
 import { LoadedImageView } from "./content";
 
@@ -850,17 +850,23 @@ export function EditableTable({ props }: { props: Props }) {
   );
 }
 
+/** A Button's actions, defaulting to sending its label. */
+function buttonActions(props: Props): Action[] {
+  return Array.isArray(props.action)
+    ? props.action.filter(isAction)
+    : isAction(props.action)
+      ? [props.action]
+      : [{ kind: "action", type: "send", text: text(props.label) }];
+}
+
 export function Button({ props }: { props: Props }) {
-  const { theme, run, queued, answer, superseded } = useUiRuntime();
+  const { theme, run, setQueued, queued, answer, superseded } = useUiRuntime();
+  const noteGroup = useContext(ButtonNoteContext);
   const label = text(props.label);
   const variant = text(props.variant) || "secondary";
   const rawIcon = optionalText(props.icon);
   const iconName = rawIcon ? resolveIconName(rawIcon) ?? rawIcon : null;
-  const actions: Action[] = Array.isArray(props.action)
-    ? props.action.filter(isAction)
-    : isAction(props.action)
-      ? [props.action]
-      : [{ kind: "action", type: "send", text: label }];
+  const actions = buttonActions(props);
   // A button whose actions only queue shows as pressed while its text is in the reply.
   const queueTexts = actions.flatMap((action) => (action.type === "queue" ? [action.text] : []));
   const isQueued = queueTexts.length > 0 && queueTexts.every((t) => queued(`queue:${t}`) !== null);
@@ -886,7 +892,25 @@ export function Button({ props }: { props: Props }) {
       accessibilityRole="button"
       accessibilityState={{ selected: isQueued || isChosen, disabled: isDone }}
       disabled={isDone}
-      onPress={() => void run(actions)}
+      onPress={() => {
+        const note = noteGroup?.draft.trim() ?? "";
+        if (!noteGroup || note === "") {
+          void run(actions);
+          return;
+        }
+        const attached = appendNote(actions, note);
+        if (attached.mode === "send") {
+          noteGroup.clearDraft();
+          void run(attached.actions);
+        } else if (attached.mode === "queue") {
+          // Queue toggles on its preset text, so the note rides as its own entry.
+          setQueued(`button-note:${noteGroup.groupId}`, note);
+          noteGroup.clearDraft();
+          void run(actions);
+        } else {
+          void run(actions);
+        }
+      }}
       style={{
         alignSelf: "flex-start",
         opacity: sendState === "locked" ? 0.45 : 1,
@@ -908,12 +932,51 @@ export function Button({ props }: { props: Props }) {
 }
 
 export function ButtonGroup({ buttons }: { buttons: readonly GroupedButton[] }) {
+  const { theme, answer, superseded } = useUiRuntime();
+  const groupId = buttons[0]?.key ?? "buttons";
+  const [draft, setDraft] = usePersistedState(`button-note:${groupId}`, "", (stored) =>
+    typeof stored === "string" ? stored : null,
+  );
+  // Opt-in: a group with a `note: true` Send/Queue button gets an optional note field under its
+  // buttons, and the pressed button carries whatever was typed there. Other() already offers free text.
+  const showNote =
+    !answer &&
+    !superseded &&
+    groupWantsNote(buttons, buttonActions);
+  const note = React.useMemo(
+    () => ({ groupId, draft, setDraft, clearDraft: () => setDraft("") }),
+    [groupId, draft, setDraft],
+  );
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-      {buttons.map((b) => (
-        <React.Fragment key={b.key}>{b.element}</React.Fragment>
-      ))}
-    </View>
+    <ButtonNoteContext.Provider value={note}>
+      <View style={{ gap: 8 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          {buttons.map((b) => (
+            <React.Fragment key={b.key}>{b.element}</React.Fragment>
+          ))}
+        </View>
+        {showNote ? (
+          <TextInput
+            value={draft}
+            multiline
+            placeholder="Add a note (optional)"
+            placeholderTextColor={theme.colors.foregroundMuted}
+            onChangeText={setDraft}
+            style={{
+              borderRadius: 8,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: theme.colors.border,
+              backgroundColor: theme.colors.surface1,
+              color: theme.colors.foreground,
+              paddingHorizontal: 10,
+              paddingVertical: 7,
+              fontSize: 12.5,
+              minHeight: 38,
+            }}
+          />
+        ) : null}
+      </View>
+    </ButtonNoteContext.Provider>
   );
 }
 
@@ -973,16 +1036,27 @@ export function Form({ props }: { props: Props }) {
 }
 
 export function FollowUps({ props }: { props: Props }) {
-  const { theme, run } = useUiRuntime();
+  const { theme, run, answer, superseded } = useUiRuntime();
   const prompts = followUpPrompts(props.prompts);
+  const [draft, setDraft] = usePersistedState(
+    `followups-note:${propsKey(prompts)}`,
+    "",
+    (stored) => (typeof stored === "string" ? stored : null),
+  );
+  const showNote = props.note === true && prompts.length > 0 && !answer && !superseded;
 
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-      {prompts.map((prompt, idx) => (
-        <Pressable
-          key={idx}
-          accessibilityRole="button"
-          onPress={() => void run([{ kind: "action", type: "send", text: prompt }])}
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {prompts.map((prompt, idx) => (
+          <Pressable
+            key={idx}
+            accessibilityRole="button"
+            onPress={() => {
+              const attached = appendNote([{ kind: "action", type: "send", text: prompt }], draft);
+              setDraft("");
+              void run(attached.actions);
+            }}
           style={{
             paddingHorizontal: 10,
             paddingVertical: 6,
@@ -993,8 +1067,29 @@ export function FollowUps({ props }: { props: Props }) {
           }}
         >
           <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{prompt}</Text>
-        </Pressable>
-      ))}
+          </Pressable>
+        ))}
+      </View>
+      {showNote ? (
+        <TextInput
+          value={draft}
+          multiline
+          placeholder="Add a note (optional)"
+          placeholderTextColor={theme.colors.foregroundMuted}
+          onChangeText={setDraft}
+          style={{
+            borderRadius: 8,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface1,
+            color: theme.colors.foreground,
+            paddingHorizontal: 10,
+            paddingVertical: 7,
+            fontSize: 12.5,
+            minHeight: 38,
+          }}
+        />
+      ) : null}
     </View>
   );
 }
