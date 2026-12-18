@@ -49,6 +49,9 @@ interface WebGlobal {
 }
 
 const memoryStore = new Map<string, string>();
+// Keys whose last localStorage write failed (quota): their newest value lives
+// only in memoryStore, so reads must take it from there, not the stale copy.
+const unsavedKeys = new Set<string>();
 
 function getWeb(): WebGlobal | null {
   if (Platform.OS !== "web") return null;
@@ -57,7 +60,7 @@ function getWeb(): WebGlobal | null {
 
 export function readStorage(key: string): string | null {
   const web = getWeb();
-  if (web?.localStorage) {
+  if (web?.localStorage && !unsavedKeys.has(key)) {
     try {
       return web.localStorage.getItem(key);
     } catch {
@@ -73,8 +76,10 @@ export function writeStorage(key: string, value: string): void {
   if (web?.localStorage) {
     try {
       web.localStorage.setItem(key, value);
+      unsavedKeys.delete(key);
     } catch {
-      // Ignore quota errors
+      // Quota errors: keep the value in memory and read it from there
+      unsavedKeys.add(key);
     }
   }
 }
