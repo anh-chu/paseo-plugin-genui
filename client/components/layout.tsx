@@ -152,7 +152,7 @@ export function Tabs({ props }: { props: Props }) {
           })}
         </View>
       </ScrollView>
-      {activeChild ? <RenderNode node={activeChild} /> : null}
+      {activeChild ? <RenderNode key={activeIdx} node={activeChild} /> : null}
     </View>
   );
 }
