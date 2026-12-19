@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   Modal,
@@ -30,16 +30,27 @@ type StageNode = {
  */
 export function ImageLightbox({
   uri,
+  width,
+  height,
   title,
   onClose,
 }: {
   uri: string;
+  width?: number;
+  height?: number;
   title: string;
   onClose(): void;
 }) {
   const web = Platform.OS === "web";
   const viewport = useWindowDimensions();
-  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const known = width !== undefined && height !== undefined && width > 0 && height > 0;
+  // Kept with its URI: a viewer that is handed another image must not reuse this one's size.
+  const [measured, setMeasured] = useState<{ uri: string; width: number; height: number } | null>(null);
+  const [unmeasurable, setUnmeasurable] = useState<string | null>(null);
+  const natural = useMemo(
+    () => (known ? { width: width!, height: height! } : measured?.uri === uri ? measured : null),
+    [known, width, height, measured, uri],
+  );
   const [actual, setActual] = useState(false);
   const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<LightboxView | null>(null);
@@ -47,18 +58,21 @@ export function ImageLightbox({
   const moved = useRef(false);
 
   useEffect(() => {
+    if (known) return;
     let live = true;
     Image.getSize(
       uri,
       (width, height) => {
-        if (live) setNatural({ width, height });
+        if (live) setMeasured({ uri, width, height });
       },
-      () => undefined,
+      () => {
+        if (live) setUnmeasurable(uri);
+      },
     );
     return () => {
       live = false;
     };
-  }, [uri]);
+  }, [uri, known]);
 
   const stageWidth = stage?.width ?? viewport.width;
   const stageHeight = stage?.height ?? Math.max(200, viewport.height - 96);
@@ -67,6 +81,23 @@ export function ImageLightbox({
   const current = view ?? { zoom: fit, x: 0, y: 0 };
   const scale = web ? current.zoom : actual ? 1 : fit;
   const shown = natural === null ? null : { width: natural.width * scale, height: natural.height * scale };
+  const fitted =
+    natural === null && unmeasurable === uri ? (
+      <Image
+        source={{ uri }}
+        accessibilityLabel={title}
+        resizeMode="contain"
+        style={{ width: stageWidth, height: stageHeight }}
+        onLoad={(e) => {
+          // Native reports the decoded size as nativeEvent.source; react-native-web passes the
+          // browser's load event, whose target is the decoded <img>.
+          const event = e.nativeEvent as { source?: { width: number; height: number }; target?: { naturalWidth?: number; naturalHeight?: number } } | undefined;
+          const w = event?.source?.width ?? event?.target?.naturalWidth ?? 0;
+          const h = event?.source?.height ?? event?.target?.naturalHeight ?? 0;
+          if (w > 0 && h > 0) setMeasured({ uri, width: w, height: h });
+        }}
+      />
+    ) : null;
 
   const latest = useRef({ current, fit });
   useLayoutEffect(() => {
@@ -176,7 +207,8 @@ export function ImageLightbox({
                   <Image source={{ uri }} resizeMode="contain" style={shown} />
                 </Pressable>
               ) : (
-                <Text style={[styles.percent, styles.loading]}>Loading…</Text>
+                // The fitted image fills the stage; let clicks through to the Close target under it.
+                (fitted && <View pointerEvents="none">{fitted}</View>) ?? <Text style={[styles.percent, styles.loading]}>Loading…</Text>
               )}
             </View>
           ) : (
@@ -197,19 +229,20 @@ export function ImageLightbox({
                   contentContainerStyle={{ minHeight: stageHeight, justifyContent: "center", alignItems: "center" }}
                   scrollEnabled={actual}
                 >
-                  <Pressable
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel={zoomable ? (actual ? "Fit to window" : "Show actual size") : title}
-                    onPress={() => {
-                      if (zoomable) setActual((value) => !value);
-                    }}
-                  >
-                    {shown !== null ? (
+                  {shown !== null ? (
+                    <Pressable
+                      accessibilityRole="imagebutton"
+                      accessibilityLabel={zoomable ? (actual ? "Fit to window" : "Show actual size") : title}
+                      onPress={() => {
+                        if (zoomable) setActual((value) => !value);
+                      }}
+                    >
                       <Image source={{ uri }} resizeMode="contain" style={shown} />
-                    ) : (
-                      <Text style={styles.percent}>Loading…</Text>
-                    )}
-                  </Pressable>
+                    </Pressable>
+                  ) : (
+                    // Without a size there is nothing to zoom: as on web, taps go through to Close.
+                    <View pointerEvents="none">{fitted ?? <Text style={styles.percent}>Loading…</Text>}</View>
+                  )}
                 </ScrollView>
               </Pressable>
             </ScrollView>

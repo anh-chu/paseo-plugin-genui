@@ -94,7 +94,13 @@ function GalleryLightbox({
     };
   }, [item.query, item.src, loadImage]);
 
-  const result = item.query ? (found === null ? null : found.ok ? { ok: true as const, url: found.image.url } : found) : loaded;
+  const result = item.query
+    ? found === null
+      ? null
+      : found.ok
+        ? { ok: true as const, url: found.image.url, width: found.image.width, height: found.image.height }
+        : found
+    : loaded;
   const failed = result !== null && !result.ok;
   // The tile already shows why the image failed, so a failed lookup just closes.
   useEffect(() => {
@@ -102,7 +108,17 @@ function GalleryLightbox({
   }, [failed, onClose]);
 
   if (result === null || !result.ok) return null;
-  return <ImageLightbox uri={result.url} title={item.caption ?? item.query ?? item.src ?? "Image"} onClose={onClose} />;
+  return (
+    <ImageLightbox
+      // Every bit of viewer state (size, zoom, pan, drag) belongs to one image: a new URL starts fresh.
+      key={result.url}
+      uri={result.url}
+      width={result.width}
+      height={result.height}
+      title={item.caption ?? item.query ?? item.src ?? "Image"}
+      onClose={onClose}
+    />
+  );
 }
 
 export function Gallery({ props }: { props: Props }) {

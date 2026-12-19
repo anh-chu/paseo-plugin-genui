@@ -6,7 +6,7 @@ import type { QueuedReply } from "./reply-queue";
 import { readStorage, writeStorage } from "./web";
 
 export type ImageUrl =
-  | { readonly ok: true; readonly url: string }
+  | { readonly ok: true; readonly url: string; readonly width?: number; readonly height?: number }
   | { readonly ok: false; readonly error: string; readonly off?: boolean };
 
 export type TextFile =

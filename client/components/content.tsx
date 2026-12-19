@@ -325,7 +325,17 @@ export function LoadedImageView({
       {alt ? (
         <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{alt}</RNText>
       ) : null}
-      {zoomed ? <ImageLightbox uri={state.url} title={alt ?? src} onClose={() => setZoomed(false)} /> : null}
+      {zoomed ? (
+        <ImageLightbox
+          // Every bit of viewer state (size, zoom, pan, drag) belongs to one image: a new URL starts fresh.
+          key={state.url}
+          uri={state.url}
+          width={state.width}
+          height={state.height}
+          title={alt ?? src}
+          onClose={() => setZoomed(false)}
+        />
+      ) : null}
     </View>
   );
 }
