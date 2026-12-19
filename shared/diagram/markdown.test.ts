@@ -22,6 +22,12 @@ describe("parseInline links", () => {
     expect(parseInline("`https://paseo.sh`")).toEqual([{ kind: "code", text: "https://paseo.sh" }]);
   });
 
+  it("reads a paseo:// link", () => {
+    expect(parseInline("[Open agent](paseo://h/srv_1/agent/a1)")).toEqual([
+      { kind: "link", text: "Open agent", url: "paseo://h/srv_1/agent/a1" },
+    ]);
+  });
+
   it("shows a link with an unsafe scheme as its text", () => {
     expect(parseInline("[x](javascript:void)")).toEqual([{ kind: "text", text: "x" }]);
   });
