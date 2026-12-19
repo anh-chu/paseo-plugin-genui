@@ -95,6 +95,16 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
     expect(buttons.map((b) => b.props.label)).toEqual(["Open docs.google.com", "Go", "Copy"]);
   });
 
+  it("accepts a paseo:// OpenUrl and rejects other schemes", () => {
+    const run = (url: string) => {
+      const compiled = compile(`Button("Go", OpenUrl("${url}"))`);
+      return evaluate(compiled.program!, initialState(compiled.program!)).diagnostics;
+    };
+    expect(run("paseo://h/srv_1/agent/a1")).toEqual([]);
+    expect(run("javascript:alert(1)")).not.toEqual([]);
+    expect(run("file:///etc/passwd")).not.toEqual([]);
+  });
+
   it("supports .replace() and .replaceAll() on text", () => {
     const compiled = compile(
       [
