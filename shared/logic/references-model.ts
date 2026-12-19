@@ -129,13 +129,17 @@ export function sourceLinks(items: readonly Value[]): SourceLink[] {
     }
     const title = text(fields.title).trim();
     const note = text(fields.note).trim();
+    const isPaseo = url.protocol === "paseo:";
+    const host = domainOf(url);
+    const path = pathOf(url);
+    const fallbackTitle = isPaseo && path !== null ? `${host}/${path}` : host;
     out.push({
       ok: true,
       number,
       href: url.href,
-      title: title === "" ? domainOf(url) : title,
-      domain: domainOf(url),
-      path: title === "" ? pathOf(url) : null,
+      title: title === "" ? fallbackTitle : title,
+      domain: isPaseo ? "Paseo" : host,
+      path: title === "" ? path : null,
       note: note === "" ? null : note,
     });
   });
