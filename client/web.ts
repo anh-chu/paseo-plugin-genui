@@ -1,5 +1,38 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Platform } from "react-native";
+import { createElement as h } from "react";
+import type { Mark } from "../shared/logic/plot";
+
+// Only geometry and theme colors reach SVG. Labels stay in React Native Text.
+export function webPlot(marks: Mark[], width: number, height: number) {
+  if (Platform.OS !== "web") return null;
+  return h(
+    "svg",
+    { width, height, "aria-hidden": true, style: { overflow: "visible", pointerEvents: "none" } },
+    marks.map(({ points, color, fill, stroke, dots }, key) => {
+      const path = points.map(([x, y]) => `${x},${y}`).join(" ");
+      return h(
+        "g",
+        { key },
+        fill ? h("polygon", { points: path, fill: color, fillOpacity: fill, fillRule: "evenodd" }) : null,
+        stroke
+          ? h("polyline", { points: path, stroke: color, strokeWidth: stroke, strokeLinejoin: "round", fill: "none" })
+          : null,
+        dots
+          ? h("path", {
+              fill: color,
+              d: points
+                .map(
+                  ([x, y]) =>
+                    `M${x - dots},${y}a${dots},${dots} 0 1,0 ${dots * 2},0a${dots},${dots} 0 1,0 ${-dots * 2},0`,
+                )
+                .join(" "),
+            })
+          : null,
+      );
+    }),
+  );
+}
 
 interface WebStorage {
   getItem(key: string): string | null;

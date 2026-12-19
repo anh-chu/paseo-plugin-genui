@@ -3,7 +3,9 @@ import { InlineMarkdown } from "../markdown";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { calendarLayout, calendarStats, dayLabel, readDays } from "../../shared/logic/calendarMath";
-import { percentages, pieSlices } from "../../shared/logic/chartMath";
+import { percentages, funnelStages, formatShare } from "../../shared/logic/chartMath";
+import { numberLabel } from "../../shared/logic/plot";
+import { Cartesian, Radar, Pie } from "./plots";
 import { buildTree, defaultExpanded, timelineEntries, visibleRows } from "../../shared/logic/content-model";
 import {
   addMonths,
@@ -181,7 +183,7 @@ function parseChartSeries(raw: unknown): ParsedSeries[] {
         return {
           name,
           values: entry.values.map((v) => finiteNumber(v)),
-          tone: tone(entry.tone as never),
+          tone: entry.tone == null ? tones[idx % tones.length]! : tone(entry.tone as never),
         };
       }
       return { name, values: [], tone: tones[idx % tones.length]! };
@@ -193,50 +195,47 @@ function parseChartSeries(raw: unknown): ParsedSeries[] {
 export function Chart({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
   const chartType = text(props.type) || "bar";
-  const labels = list(props.labels).map((l) => text(l));
+  const labels = useMemo(() => list(props.labels).map((l) => text(l)), [props.labels]);
   const series = useMemo(() => parseChartSeries(props.series), [props.series]);
   const unit = optionalText(props.unit) ?? "";
-  const fmtVal = (v: number) => (unit ? `${formatNumber(v)} ${unit}`.trim() : formatNumber(v));
+  const fmtVal = (v: number) => `${numberLabel(v)} ${unit}`.trim();
 
   if (series.length === 0) return <ErrorLine message="Chart series is empty" />;
 
-  if (chartType === "pie" || chartType === "funnel") {
-    const first = series[0]!;
-    const slices = pieSlices(labels, first.values, 8);
-    const shares = percentages(slices.map((s) => s.value));
-    const maxVal = Math.max(1, ...slices.map((s) => s.value));
+  const config = { series, labels, unit };
+  if (chartType === "line" || chartType === "area" || chartType === "scatter" ||
+      (chartType === "bar" && (props.stacked === true || series.some(s => s.values.some(v => v != null && v < 0))))) {
+    return <Cartesian key={`${chartType}:${labels.length}`} {...config} kind={chartType} stacked={props.stacked === true} />;
+  }
+  if (chartType === "pie") return <Pie {...config} />;
+  if (chartType === "radar") return <Radar {...config} />;
+  if (chartType === "funnel") {
+    const stages = funnelStages(labels, series[0].values);
+    if (stages.length === 0) {
+      return <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>No positive values</Text>;
+    }
     return (
       <View style={{ gap: 8 }}>
-        {slices.map((slice, idx) => {
-          const pct = chartType === "funnel" ? Math.round((slice.value / maxVal) * 100) : shares[idx] ?? 0;
-          return (
-            <View key={`${slice.label}:${idx}`} style={{ gap: 4 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{slice.label}</Text>
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-                  {fmtVal(slice.value)} ({pct}%)
-                </Text>
-              </View>
-              <View
-                style={{
-                  height: 10,
-                  borderRadius: 5,
-                  backgroundColor: theme.colors.surface2,
-                  overflow: "hidden",
-                }}
-              >
-                <View
-                  style={{
-                    width: `${Math.max(2, Math.min(100, pct))}%`,
-                    height: "100%",
-                    backgroundColor: toneColor(theme, first.tone),
-                    borderRadius: 5,
-                  }}
-                />
-              </View>
+        {stages.map((s, i) => (
+          <View key={i} style={{ gap: 4 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flexShrink: 1 }}>{s.label}</Text>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                {fmtVal(s.value)}
+                {s.ofFirst == null ? "" : ` · ${formatShare(s.ofFirst)}`}
+              </Text>
             </View>
-          );
-        })}
+            <View
+              style={{
+                height: 16,
+                borderRadius: 3,
+                alignSelf: "center",
+                width: `${s.width * 100}%`,
+                backgroundColor: toneColor(theme, series[0].tone),
+              }}
+            />
+          </View>
+        ))}
       </View>
     );
   }
