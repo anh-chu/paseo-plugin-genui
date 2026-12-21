@@ -34,6 +34,14 @@ describe("parseInline underscores", () => {
     expect(spans.map((span) => span.text).join("")).toBe("One migration for: review_gate per project, task_checks, task_ideas, task_links.");
   });
 
+  it("keeps double-underscore identifiers like __init__.py as text", () => {
+    for (const input of ["edit __init__.py now", "__init__.py", "see foo__bar__baz", "run __main__.run"]) {
+      const spans = parseInline(input);
+      expect(spans.every((span) => span.kind === "text")).toBe(true);
+      expect(spans.map((span) => span.text).join("")).toBe(input);
+    }
+  });
+
   it("still reads _word_ and __word__ at word boundaries", () => {
     expect(parseInline("an _important_ step")[1]).toEqual({ kind: "italic", text: "important" });
     expect(parseInline("a __bold__ word")[1]).toEqual({ kind: "bold", text: "bold" });
