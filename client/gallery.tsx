@@ -7,7 +7,8 @@ import {
   type PluginWorkspacePanelProps,
 } from "@getpaseo/plugin/client";
 import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/react-native";
-import { ScrollView, SidebarRow } from "@getpaseo/plugin/client/ui";
+import { SidebarRow } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "./host-scroll";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { COMPONENTS, componentSignature, type ComponentGroup, type ComponentName } from "../shared/core/catalog";

@@ -1,5 +1,5 @@
 import { Icon } from "@getpaseo/plugin/client/react-native";
-import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "../host-scroll";
 import React, { useContext, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { finiteNumber, list, nodes, optionalText, text, type Props } from "../../shared/logic/values";
@@ -122,7 +122,7 @@ export function Tabs({ props }: { props: Props }) {
 
   return (
     <View style={{ gap: 10, minWidth: 0, maxWidth: "100%" }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: "100%", minWidth: 0 }}>
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{ width: "100%", minWidth: 0 }}>
         <View
           style={{
             flexDirection: "row",
@@ -243,7 +243,7 @@ export function Carousel({ props }: { props: Props }) {
   const { compact } = useUiRuntime();
   const children = nodes(props.children);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
+    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
       <View style={{ flexDirection: "row", gap: 12, paddingVertical: 2 }}>
         {children.map((child, idx) => (
           <View key={`${child.key}:${idx}`} style={{ width: compact ? 260 : 320 }}>

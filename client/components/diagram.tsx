@@ -1,8 +1,8 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, Modal } from "@getpaseo/plugin/client/react-native";
-import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal, ScrollView as SheetScrollView } from "@getpaseo/plugin/client/react-native";
+import { ScrollView } from "../host-scroll";
 import React, { useMemo, useState } from "react";
-import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
   EDGE_LABEL_FONT,
@@ -181,7 +181,7 @@ export function Diagram({ props }: { props: Props }) {
           </Text>
         </View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
+        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
           <View style={box}>
             <View
               onLayout={parsed.kind === "sequence" ? (event) => setSequenceHeight(event.nativeEvent.layout.height) : undefined}
