@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebCache, type CacheEntry } from "./cache";
-import { foundImageSchema, pickImage, searchUrl, type FoundImage } from "./commons";
+import { commonsError, foundImageSchema, pickImage, searchUrl, searchVariants, type FoundImage } from "./commons";
 import { geocodeUrl, locatedSchema, pickLocation, type Located } from "./geocode";
 import { declaresImage, imageSize, sniffImage } from "./image";
 import { safeGet, type Fetched, type GetOptions } from "./net";
@@ -11,7 +11,9 @@ const DAY_MS = 86_400_000;
 const TILE_TTL_MS = 7 * DAY_MS;
 const IMAGE_TTL_MS = 7 * DAY_MS;
 const FOUND_TTL_MS = 30 * DAY_MS;
-const MISS_TTL_MS = DAY_MS;
+// A miss is usually a too-specific query or a transient Commons failure, not
+// a durable fact about the world, so it expires quickly (local fork).
+const MISS_TTL_MS = 15 * 60_000;
 const GEOCODE_SPACING_MS = 1_100;
 export const MAX_TILE_ZOOM = 19;
 
@@ -45,6 +47,15 @@ function limiter(max: number): <T>(task: () => Promise<T>) => Promise<T> {
 
 function loadedImage(mime: string, body: Buffer): WebImage {
   return { ok: true, dataUrl: `data:${mime};base64,${body.toString("base64")}`, ...imageSize(body) };
+}
+
+/** Whether a fetch failure is worth retrying: timeouts and Commons 429/5xx (incl. maxlag). */
+function isTransient(error: string): boolean {
+  return (
+    error === "the request timed out" ||
+    error.includes("stopped responding") ||
+    /the server answered (429|502|503|504)\b/.test(error)
+  );
 }
 
 function parseJson(body: Buffer): unknown {
@@ -115,8 +126,23 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
   const jsonRequest: GetOptions = {
     accept: "application/json",
     maxBytes: 2 * 1024 * 1024,
-    timeoutMs: 15_000,
+    timeoutMs: 20_000,
   };
+
+  /**
+   * One Commons API call with brief backoff on transient failures (timeouts,
+   * 429 rate limits, 502/503/504 incl. Wikimedia maxlag). Other failures are
+   * returned at once. Local fork addition.
+   */
+  async function apiGet(url: string): Promise<Fetched> {
+    let result = await api(() => safeGet(url, jsonRequest));
+    for (const waitMs of [700, 1_800]) {
+      if (result.ok || !isTransient(result.error)) return result;
+      await sleep(waitMs);
+      result = await api(() => safeGet(url, jsonRequest));
+    }
+    return result;
+  }
 
   async function image(input: string): Promise<WebImage> {
     if (!(await isEnabled())) return OFF;
@@ -161,9 +187,40 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
       if (hit !== null && !hit.expired && parsed?.success) {
         return remembered === null ? notFound : { ok: true, image: remembered };
       }
-      const fetched: Fetched = await api(() => safeGet(searchUrl(normalized), jsonRequest));
-      if (!fetched.ok) return remembered !== null ? { ok: true, image: remembered } : fetched;
-      const found: FoundImage | null = pickImage(parseJson(fetched.body));
+      // Try the query as given, then progressively simpler variants
+      // (searchVariants): a long prompt-style query that matches nothing on
+      // Commons still finds a photo once descriptors are dropped.
+      let found: FoundImage | null = null;
+      let failure: WebFailure | null = null;
+      let answered = false;
+      for (const variant of searchVariants(normalized)) {
+        // A Commons `error` body under HTTP 200 (e.g. cirrussearch-too-busy)
+        // is not an answer: back off and retry the same variant, and never
+        // let it be recorded as a miss.
+        for (const waitMs of [0, 1_500, 3_500, 7_000]) {
+          if (waitMs > 0) await sleep(waitMs);
+          const fetched = await apiGet(searchUrl(variant));
+          if (!fetched.ok) {
+            failure = fetched;
+            break;
+          }
+          const parsed = parseJson(fetched.body);
+          const apiError = commonsError(parsed);
+          if (apiError !== null) {
+            failure = { ok: false, error: `search is busy (${apiError})` };
+            continue;
+          }
+          answered = true;
+          found = pickImage(parsed);
+          break;
+        }
+        if (found !== null) break;
+        // Busy on every retry: other variants would hit the same wall.
+        if (!answered && failure !== null && failure.error.startsWith("search is busy")) break;
+      }
+      if (found === null && !answered && failure !== null) {
+        return remembered !== null ? { ok: true, image: remembered } : failure;
+      }
       store(() =>
         cache.put(
           key,

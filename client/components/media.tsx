@@ -39,17 +39,24 @@ export function ImageSearch({ props }: { props: Props }) {
     );
   }
   if (!found.ok) {
+    // Graceful placeholder: say what is missing, never leak the raw transport
+    // error ("the request timed out", "the server answered 429", …).
     return (
       <View
         style={{
+          height,
           borderRadius: 8,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: theme.colors.border,
           backgroundColor: theme.colors.surface2,
+          alignItems: "center",
+          justifyContent: "center",
           padding: 10,
+          gap: 4,
         }}
       >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{found.error}</Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>No photo available</Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{alt}</Text>
       </View>
     );
   }

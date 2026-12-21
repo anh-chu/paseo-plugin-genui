@@ -357,7 +357,7 @@ export const COMPONENTS = {
       { name: "alt", kind: "string", optional: true },
       { name: "aspect", kind: "enum", optional: true, values: ["wide", "square", "tall"] },
     ],
-    summary: "a photo found on the web from a description, credited; for things no file shows; aspect wide by default",
+    summary: "a photo found on the web from a description, credited; query should be 2-4 plain searchable words (real-world subject + place/object), not a long descriptive prompt; for things no file shows; aspect wide by default",
   },
   Gallery: {
     group: "Media",
