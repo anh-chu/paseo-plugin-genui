@@ -307,6 +307,7 @@ describe("Draft", () => {
   it("is listed in the agent reference with a rule against markdown Code", () => {
     expect(UI_REFERENCE).toContain("Draft(markdown, title?)");
     expect(CODE_WORK_INSTRUCTIONS).toContain("Draft(markdown, title)");
+    expect(CODE_WORK_INSTRUCTIONS).toContain("<proposed_plan>");
   });
 });
 

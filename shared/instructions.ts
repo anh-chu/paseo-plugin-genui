@@ -56,6 +56,7 @@ Replies here are read in Paseo, which draws these components; pasted output, a m
 - tasks or issues → Board(Load(…)) from \`gh issue list --json number,title,state,labels,assignees,url,updatedAt\`
 - this project's worktrees and their threads → Environments()
 - a plan for work not started (asked for one, or you want approval) → Plan(steps)
+- inside a <proposed_plan> (plan mode) write plain Markdown: ui fences do not render there
 - a choice between options → Decision(options, criteria); how long work takes → Estimate(tasks); workstream health → Status(items); dated phases → Roadmap(items)
 ${componentLines(["Evidence"])}
 Examples:
