@@ -1,8 +1,8 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, Modal, ScrollView as SheetScrollView } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/react-native";
 import { ScrollView } from "../host-scroll";
 import React, { useMemo, useState } from "react";
-import { LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { LayoutChangeEvent, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../typography";
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
@@ -18,7 +18,7 @@ import {
   type LaidOutNode,
 } from "../../shared/diagram/layout";
 import { parseSequence, type ArrowHead } from "../../shared/diagram/sequence";
-import { fitRowZoom, zoomIn, zoomOut } from "../../shared/diagram/zoom";
+import { drawingHeight, fitRowZoom, popOutScale, zoomIn, zoomOut } from "../../shared/diagram/zoom";
 import { arrowheadStyle } from "../../shared/diagram/arrowhead";
 import { detailFor, parseDetails, type DiagramDetail } from "../../shared/logic/explain-logic";
 import { isNode, text, type Props } from "../../shared/logic/values";
@@ -59,9 +59,6 @@ export function Diagram({ props }: { props: Props }) {
   const [available, setAvailable] = useState(0);
   const [sequenceHeight, setSequenceHeight] = useState<number>();
   const [zoom, setZoom] = useState(1);
-  // Canvas text ignores the system font size (see NodeView), so the pop-out,
-  // which has no zoom of its own, scales the whole drawing by it instead.
-  const { fontScale } = useWindowDimensions();
 
   if (parsed.kind === "unsupported") {
     return (
@@ -85,7 +82,7 @@ export function Diagram({ props }: { props: Props }) {
   const baseScale = available > MIN_MEASURABLE ? Math.min(1.15, Math.max(0.55, available / natural.width)) : 1;
   const fitZoom = fitRowZoom(baseScale, natural.width, available);
   const scale = baseScale * zoom;
-  const height = parsed.kind === "sequence" ? sequenceHeight ?? natural.height : natural.height;
+  const height = drawingHeight(natural.height, parsed.kind === "sequence" ? sequenceHeight : undefined);
   const box = {
     width: Math.ceil(natural.width * scale),
     height: Math.ceil(height * scale),
@@ -208,49 +205,139 @@ export function Diagram({ props }: { props: Props }) {
       )}
 
       {selectedDetail !== null ? (
-        <View
-          style={{
-            borderRadius: 8,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface2,
-            padding: 10,
-            gap: 6,
-          }}
-        >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
-              {selectedDetail.key}
-            </Text>
-            <Pressable onPress={() => setSelectedDetail(null)}>
-              <Icon name="X" size={13} color={theme.colors.foregroundMuted} />
-            </Pressable>
-          </View>
-          {selectedDetail.parts.map((part, idx) =>
-            typeof part === "string" ? (
-              <MarkdownText key={idx} text={part} theme={theme} compact={compact} />
-            ) : isNode(part) ? (
-              <RenderNode key={idx} node={part} />
-            ) : null,
-          )}
-        </View>
+        <DetailPanel detail={selectedDetail} theme={theme} compact={compact} onClose={() => setSelectedDetail(null)} />
       ) : null}
 
       {popped ? (
-        <Modal
-          title="Diagram"
-          icon={<Icon name="Workflow" size={16} color={theme.colors.foregroundMuted} />}
-          open={popped}
-          onOpenChange={setPopped}
+        <PopOut
+          parsed={parsed}
+          theme={theme}
+          details={details}
+          height={height}
+          selectedDetail={selectedDetail}
+          onSelectDetail={(detail) => setSelectedDetail((prev) => (prev?.key === detail.key ? null : detail))}
+          onClose={() => setPopped(false)}
+          compact={compact}
+          onMeasureSequence={parsed.kind === "sequence" ? setSequenceHeight : undefined}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function DetailPanel({
+  detail,
+  theme,
+  compact,
+  onClose,
+}: {
+  detail: DiagramDetail;
+  theme: PluginTheme;
+  compact: boolean;
+  onClose(): void;
+}) {
+  return (
+    <View
+      style={{
+        borderRadius: 8,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface2,
+        padding: 10,
+        gap: 6,
+      }}
+    >
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{detail.key}</Text>
+        <Pressable onPress={onClose}>
+          <Icon name="X" size={13} color={theme.colors.foregroundMuted} />
+        </Pressable>
+      </View>
+      {detail.parts.map((part, idx) =>
+        typeof part === "string" ? (
+          <MarkdownText key={idx} text={part} theme={theme} compact={compact} />
+        ) : isNode(part) ? (
+          <RenderNode key={idx} node={part} />
+        ) : null,
+      )}
+    </View>
+  );
+}
+
+const POP_PADDING = 16;
+
+/**
+ * A window-sized view, like ImageLightbox: React Native's Modal covers the whole
+ * window, where the host's Modal keeps a scrolling dialog at its content size.
+ * The drawing is fitted to the measured stage, so a small one grows and a large
+ * one shrinks to be seen whole; the zoom is a multiplier over that fit.
+ */
+function PopOut({
+  parsed,
+  theme,
+  details,
+  height,
+  selectedDetail,
+  onSelectDetail,
+  onClose,
+  compact,
+  onMeasureSequence,
+}: {
+  parsed: DrawableDiagram;
+  theme: PluginTheme;
+  details: readonly DiagramDetail[];
+  height: number;
+  selectedDetail: DiagramDetail | null;
+  onSelectDetail(detail: DiagramDetail): void;
+  onClose(): void;
+  compact: boolean;
+  onMeasureSequence?(height: number): void;
+}) {
+  const [stage, setStage] = useState({ width: 0, height: 0 });
+  const [zoom, setZoom] = useState(1);
+  const natural = { width: parsed.layout.width, height };
+  const scale = popOutScale(natural, stage, zoom, POP_PADDING);
+  const button = {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: theme.colors.surface2,
+  };
+  const label = { color: theme.colors.foregroundMuted, fontSize: 12 };
+
+  return (
+    <Modal animationType="fade" visible onRequestClose={onClose} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: theme.colors.surface0, paddingTop: 12, gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, paddingHorizontal: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => setZoom(zoomOut)} style={button}>
+            <Text style={label}>−</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Fit to window" onPress={() => setZoom(1)} style={button}>
+            <Text style={label}>{Math.round(zoom * 100)}%</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => setZoom(zoomIn)} style={button}>
+            <Text style={label}>+</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={button}>
+            <Icon name="X" size={14} color={theme.colors.foregroundMuted} />
+          </Pressable>
+        </View>
+        <View
+          style={{ flex: 1, minHeight: 0 }}
+          onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         >
-          <Modal.Content>
-            <SheetScrollView horizontal>
-              <View style={{ width: natural.width * fontScale, height: natural.height * fontScale }}>
+          <ScrollView
+            nestedScrollEnabled
+            contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center", padding: POP_PADDING }}
+          >
+            <ScrollView horizontal nestedScrollEnabled contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
+              <View style={{ width: Math.ceil(natural.width * scale), height: Math.ceil(natural.height * scale) }}>
                 <View
+                  onLayout={onMeasureSequence ? (e) => onMeasureSequence(e.nativeEvent.layout.height) : undefined}
                   style={{
                     width: natural.width,
-                    height: natural.height,
-                    transform: [{ scale: fontScale }],
+                    flexShrink: 0,
+                    transform: [{ scale }],
                     transformOrigin: "top left",
                   }}
                 >
@@ -259,17 +346,22 @@ export function Diagram({ props }: { props: Props }) {
                     theme={theme}
                     details={details}
                     selectedKey={selectedDetail?.key ?? null}
-                    onSelectDetail={(detail) =>
-                      setSelectedDetail((prev) => (prev?.key === detail.key ? null : detail))
-                    }
+                    onSelectDetail={onSelectDetail}
                   />
                 </View>
               </View>
-            </SheetScrollView>
-          </Modal.Content>
-        </Modal>
-      ) : null}
-    </View>
+            </ScrollView>
+          </ScrollView>
+        </View>
+        {selectedDetail !== null ? (
+          <View style={{ padding: 12, paddingTop: 0, maxHeight: "40%" }}>
+            <ScrollView nestedScrollEnabled>
+              <DetailPanel detail={selectedDetail} theme={theme} compact={compact} onClose={() => onSelectDetail(selectedDetail)} />
+            </ScrollView>
+          </View>
+        ) : null}
+      </View>
+    </Modal>
   );
 }
 
