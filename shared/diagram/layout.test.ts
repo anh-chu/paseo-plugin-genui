@@ -221,3 +221,34 @@ describe("layoutSequence with CJK participants", () => {
     expect(columns[1].width).toBeGreaterThanOrEqual(11 * EM);
   });
 });
+
+describe("edge label separation", () => {
+  const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+    Math.abs(a.x - b.x) < (a.width + b.width) / 2 && Math.abs(a.y - b.y) < (a.height + b.height) / 2;
+  const labels = (source: string) => {
+    const chart = parseFlowchart(source);
+    if (!chart) throw new Error("Expected a flowchart");
+    return layoutFlowchart(chart).edges.flatMap((e) => (e.labelAt ? [e.labelAt] : []));
+  };
+  const clear = (list: ReturnType<typeof labels>) =>
+    list.every((a, i) => list.every((b, j) => i === j || !overlaps(a, b)));
+
+  it("keeps opposite edges' labels apart", () => {
+    const list = labels("flowchart TD\n A -->|going out| B\n B -.->|coming back| A");
+    expect(list).toHaveLength(2);
+    expect(clear(list)).toBe(true);
+  });
+
+  it("keeps sibling labels in one gap apart, in both directions", () => {
+    const body = " D -->|first label here| W\n W -->|second label here| D\n D -->|third label here| P";
+    expect(clear(labels(`flowchart TD\n${body}`))).toBe(true);
+    expect(clear(labels(`flowchart LR\n${body}`))).toBe(true);
+  });
+
+  it("leaves a lone label at the midpoint", () => {
+    const [only] = labels("flowchart TD\n A -->|x| B");
+    const chart = parseFlowchart("flowchart TD\n A --> B")!;
+    const nodes = layoutFlowchart(chart).nodes;
+    expect(only.y).toBeCloseTo((nodes[0].y + nodes[0].height + nodes[1].y) / 2);
+  });
+});

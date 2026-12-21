@@ -314,8 +314,9 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
   }
   const laneBand = lanes.size ? laneCursor - widestRow + LANE_GAP / 2 : 0;
 
-  const routed = edges.map((edge) =>
-    route(edge, finals.get(edge.from), finals.get(edge.to), across, lanes.get(edge)),
+  const routed = separateLabels(
+    edges.map((edge) => route(edge, finals.get(edge.from), finals.get(edge.to), across, lanes.get(edge))),
+    across,
   );
 
   const width = across ? totalDepth : widestRow + laneBand;
@@ -363,6 +364,44 @@ const placeLabel = (edge: FlowEdge, x: number, y: number): LaidOutEdge["labelAt"
   const { width, height } = measureEdgeLabel(edge.label);
   return { x, y, width, height };
 };
+
+const LABEL_GAP = 4;
+
+/**
+ * Every label starts at its edge's midpoint, so opposite edges (A->B, B->A) and
+ * siblings crossing one gap land on top of each other. Slide each label along the
+ * gap (x when flowing down, y when flowing across) until it clears the earlier ones.
+ */
+export function separateLabels(edges: LaidOutEdge[], across: boolean): LaidOutEdge[] {
+  const placed: NonNullable<LaidOutEdge["labelAt"]>[] = [];
+  return edges.map((edge) => {
+    if (!edge.labelAt) return edge;
+    const base = edge.labelAt;
+    const home = across ? base.y : base.x;
+    const at = (pos: number) => (across ? { ...base, y: pos } : { ...base, x: pos });
+    const hits = (l: typeof base) =>
+      placed.some(
+        (o) =>
+          Math.abs(o.x - l.x) < (o.width + l.width) / 2 + LABEL_GAP &&
+          Math.abs(o.y - l.y) < (o.height + l.height) / 2 + LABEL_GAP,
+      );
+    let label = base;
+    if (hits(base)) {
+      // The nearest free spot is always flush against an earlier label.
+      const size = across ? base.height : base.width;
+      const candidates = placed
+        .flatMap((o) => {
+          const step = ((across ? o.height : o.width) + size) / 2 + LABEL_GAP;
+          const pos = across ? o.y : o.x;
+          return [pos - step, pos + step];
+        })
+        .sort((p, q) => Math.abs(p - home) - Math.abs(q - home));
+      label = at(candidates.find((pos) => !hits(at(pos))) ?? home);
+    }
+    placed.push(label);
+    return label === base ? edge : { ...edge, labelAt: label };
+  });
+}
 
 interface Lane {
   position: number;
