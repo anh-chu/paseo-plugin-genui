@@ -285,7 +285,7 @@ function SourceFooter({
           ) : null}
           <Pressable
             onPress={() => setOpen((o) => !o)}
-            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44 }}
           >
             <Icon name="Code" size={11} color={theme.colors.foregroundMuted} />
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
@@ -309,6 +309,7 @@ function SourceFooter({
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>Spec source</Text>
             <Pressable
+              style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
               onPress={() => {
                 void copyText(source).then(
                   () => toast.show("Source copied", { variant: "success" }),

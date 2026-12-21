@@ -14,6 +14,7 @@ import {
   dayKey,
   initialMonth,
   localToday,
+  monthAgenda,
   monthKey,
   monthWeeks,
   parseEvents,
@@ -620,7 +621,7 @@ export function Timeline({ props }: { props: Props }) {
 }
 
 export function Calendar({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, compact } = useUiRuntime();
   const { events } = parseEvents(props.events);
   const requested = parseMonth(props.month);
   const today = useMemo(() => localToday(new Date()), []);
@@ -628,6 +629,7 @@ export function Calendar({ props }: { props: Props }) {
   const [month, setMonth] = useState(startMonth);
 
   const weeks = useMemo(() => monthWeeks(month, 1), [month]);
+  const agenda = useMemo(() => monthAgenda(events, month), [events, month]);
   const byDay = useMemo(() => {
     const map = new Map<string, typeof events>();
     for (const ev of events) {
@@ -655,20 +657,38 @@ export function Calendar({ props }: { props: Props }) {
           <Pressable
             hitSlop={10}
             onPress={() => setMonth((m) => addMonths(m, -1))}
-            style={{ padding: 4, borderRadius: 4, backgroundColor: theme.colors.surface1 }}
+            style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 4, backgroundColor: theme.colors.surface1 }}
           >
             <Icon name="ChevronLeft" size={14} color={theme.colors.foreground} />
           </Pressable>
           <Pressable
             hitSlop={10}
             onPress={() => setMonth((m) => addMonths(m, 1))}
-            style={{ padding: 4, borderRadius: 4, backgroundColor: theme.colors.surface1 }}
+            style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 4, backgroundColor: theme.colors.surface1 }}
           >
             <Icon name="ChevronRight" size={14} color={theme.colors.foreground} />
           </Pressable>
         </View>
       </View>
-      {weeks.map((week, wIdx) => (
+      {compact ? (
+        agenda.length === 0 ? (
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>No events this month</Text>
+        ) : (
+          agenda.map((entry) => (
+            <View key={entry.key} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5, width: 28, textAlign: "right" }}>{entry.day}</Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                {entry.events.map((ev, eIdx) => (
+                  <Text key={eIdx} style={{ color: toneColor(theme, ev.tone), fontSize: 13, fontWeight: "500" }}>
+                    {ev.title}
+                  </Text>
+                ))}
+              </View>
+            </View>
+          ))
+        )
+      ) : null}
+      {(compact ? [] : weeks).map((week, wIdx) => (
         <View key={wIdx} style={{ flexDirection: "row", gap: 4 }}>
           {week.map((day, dIdx) => {
             const key = day === null ? "" : dayKey({ ...month, day });

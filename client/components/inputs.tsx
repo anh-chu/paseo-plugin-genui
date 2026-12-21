@@ -2,7 +2,7 @@ import { Icon } from "@getpaseo/plugin/client/react-native";
 import { ScrollView } from "../host-scroll";
 import { InlineMarkdown } from "../markdown";
 import React, { useContext, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ActionSheetIOS, Modal as RNModal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../typography";
 import { formMessage } from "../../shared/core/form";
 import type { Action, Scalar, UiNode, Value } from "../../shared/core/types";
@@ -403,8 +403,103 @@ export function Radio({ props }: { props: Props }) {
   );
 }
 
+/**
+ * On touch devices (the iOS and Android apps, and a compact web view) a Select
+ * opens the platform's own picker: the browser's <select>, the iOS action
+ * sheet, or an Android list sheet. Wide web views keep the Choice pills.
+ */
 export function Select({ props }: { props: Props }) {
-  return <Choice props={props} />;
+  const { theme, setValue, compact, platform } = useUiRuntime();
+  const [open, setOpen] = useState(false);
+  const binding = isBinding(props.value) ? props.value : null;
+  if (platform === "web" && !compact) return <Choice props={props} />;
+  if (!binding) return <ErrorLine message="Select expects a $state binding" />;
+  const options = list(props.options).filter(isScalar);
+  const label = optionalText(props.label);
+  const selected = options.findIndex((opt) => opt === binding.value);
+  const pick = (index: number) => {
+    if (index >= 0 && index < options.length) setValue(binding.name, options[index]!);
+  };
+  const box = {
+    minHeight: 44,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: theme.colors.surface2,
+  };
+  const valueStyle = { color: theme.colors.foreground, fontSize: 13.5, flex: 1 };
+
+  if (platform === "web") {
+    return (
+      <View style={{ gap: 6 }}>
+        <FieldLabel label={label} />
+        <View style={box}>
+          {React.createElement(
+            "select",
+            {
+              value: selected < 0 ? "" : String(selected),
+              "aria-label": label ?? "Select",
+              onChange: (e: { target: { value: string } }) => pick(Number(e.target.value)),
+              style: { flex: 1, minHeight: 44, border: 0, background: "transparent", color: theme.colors.foreground, fontSize: 14 },
+            },
+            selected < 0 ? React.createElement("option", { key: "none", value: "", disabled: true }, "Select…") : null,
+            options.map((opt, idx) => React.createElement("option", { key: idx, value: String(idx) }, itemText(opt))),
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const show = () => {
+    if (platform === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: [...options.map(itemText), "Cancel"], cancelButtonIndex: options.length },
+        pick,
+      );
+    } else {
+      setOpen(true);
+    }
+  };
+  return (
+    <View style={{ gap: 6 }}>
+      <FieldLabel label={label} />
+      <Pressable accessibilityRole="button" accessibilityLabel={label ?? "Select"} onPress={show} style={box}>
+        <Text numberOfLines={1} style={valueStyle}>
+          {selected < 0 ? "Select…" : itemText(options[selected]!)}
+        </Text>
+        <Icon name="ChevronDown" size={14} color={theme.colors.foregroundMuted} />
+      </Pressable>
+      {open ? (
+        <RNModal transparent animationType="fade" visible onRequestClose={() => setOpen(false)} statusBarTranslucent>
+          <Pressable
+            accessibilityLabel="Close"
+            onPress={() => setOpen(false)}
+            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}
+          >
+            <View style={{ backgroundColor: theme.colors.surface0, borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingBottom: 16, maxHeight: "70%" }}>
+              <ScrollView>
+                {options.map((opt, idx) => (
+                  <Pressable
+                    key={idx}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      pick(idx);
+                      setOpen(false);
+                    }}
+                    style={{ minHeight: 48, paddingHorizontal: 16, justifyContent: "center", backgroundColor: idx === selected ? theme.colors.surface2 : "transparent" }}
+                  >
+                    <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: idx === selected ? "600" : "400" }}>{itemText(opt)}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          </Pressable>
+        </RNModal>
+      ) : null}
+    </View>
+  );
 }
 
 export function Checklist({ props }: { props: Props }) {
