@@ -165,3 +165,17 @@ export async function repairRequest(reply: string | string[], load: Loader): Pro
     "Send the corrected blocks only, using components from the Inline UI reference. Do not explain the fix.",
   ].join("\n\n");
 }
+
+/**
+ * Assistant text of the turn that just ended. `start` is the timeline sequence when the
+ * turn began; without it the turn is everything after the last user message.
+ */
+export function turnReply(
+  entries: readonly { seqStart: number; item: { type: string; text?: string } }[],
+  start: number | undefined,
+): string[] {
+  const lastUser = entries.findLastIndex((entry) => entry.item.type === "user_message");
+  return entries
+    .filter((entry, index) => (start === undefined ? index > lastUser : entry.seqStart > start))
+    .flatMap((entry) => (entry.item.type === "assistant_message" && typeof entry.item.text === "string" ? [entry.item.text] : []));
+}

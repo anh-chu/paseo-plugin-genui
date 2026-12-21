@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER } from "./shared/fallback";
+import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER, turnReply } from "./shared/fallback";
 import { buildFullInstructions, GENUI_MARKER } from "./shared/instructions";
 import {
   appendDemoRpc,
@@ -111,6 +111,16 @@ export default function contribute(server: PluginServerContext) {
     };
   });
 
+  // Last timeline sequence seen when each agent's turn began, so a turn not started by a
+  // user_message (a queued or injected prompt) does not read the previous turn's reply.
+  const turnStart = new Map<string, number>();
+  server.on("agent.turn_started", async (event, { paseo }) => {
+    const page = await paseo.agents.ref(event.agent.id).timeline.refetch({ direction: "tail", limit: 1 });
+    if (page.error) return;
+    const last = page.entries.at(-1);
+    turnStart.set(event.agent.id, last ? last.seqEnd : 0);
+  });
+
   // A ```ui block that fails shows the user an error box. Send the errors back so the
   // agent rewrites the block; one attempt per user message, so a failed fix cannot loop.
   server.on("agent.turn_ended", async (event, { paseo }) => {
@@ -121,11 +131,11 @@ export default function contribute(server: PluginServerContext) {
     const page = await agent.timeline.refetch({ direction: "tail", limit: 40 });
     if (page.error) return;
     const items = page.entries.map((entry) => entry.item);
+    const start = turnStart.get(event.agent.id);
+    turnStart.delete(event.agent.id);
     const lastUser = items.findLastIndex((item) => item.type === "user_message");
     if (lastUser >= 0 && items[lastUser].type === "user_message" && items[lastUser].text.startsWith(REPAIR_MARKER)) return;
-    const reply = items
-      .slice(lastUser + 1)
-      .flatMap((item) => (item.type === "assistant_message" ? [item.text] : []));
+    const reply = turnReply(page.entries, start);
     const request = await repairRequest(reply, (req) => loadAgentFile(paseo, event.agent.id, req.path, req));
     if (request !== null) await agent.send(request);
   });
