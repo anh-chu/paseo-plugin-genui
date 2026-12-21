@@ -899,6 +899,8 @@ export function Snippet({ props }: { props: Props }) {
   const filePath = text(props.path);
   const from = finiteNumber(props.from) ?? 1;
   const code = text(props.code);
+  const error = typeof props.error === "string" && props.error !== "" ? props.error : null;
+  const pending = error === null && (props.code === null || props.code === undefined);
   const lines = code.split("\n");
 
   return (
@@ -931,7 +933,18 @@ export function Snippet({ props }: { props: Props }) {
       </Pressable>
       <ScrollView horizontal>
         <View style={{ padding: 10, gap: 1 }}>
-          {lines.map((line, idx) => (
+          {error !== null || pending ? (
+            <Text
+              style={{
+                color: error !== null ? theme.colors.statusDanger : theme.colors.foregroundMuted,
+                fontFamily: "monospace",
+                fontSize: 12,
+              }}
+            >
+              {error ?? "Loading…"}
+            </Text>
+          ) : null}
+          {(error !== null || pending ? [] : lines).map((line, idx) => (
             <View key={idx} style={{ flexDirection: "row", gap: 10 }}>
               <Text
                 style={{
