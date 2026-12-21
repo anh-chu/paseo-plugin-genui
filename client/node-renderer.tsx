@@ -1,10 +1,11 @@
 import React, { Component, type ComponentClass, type ComponentType, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { ComponentName } from "../shared/core/catalog";
 import { defineClass } from "../shared/core/define-class";
 import type { UiNode } from "../shared/core/types";
 import { text, type Props } from "../shared/logic/values";
 import { useUiRuntime } from "./runtime";
+import { Text } from "./typography";
 
 export interface GroupedButton {
   readonly key: string;

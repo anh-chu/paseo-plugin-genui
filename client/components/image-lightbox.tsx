@@ -7,10 +7,10 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Text } from "../typography";
 import { clampZoom, wheelFactor, zoomAt, type LightboxView } from "../../shared/logic/lightbox";
 
 type PointerLike = { clientX: number; clientY: number; button: number };

@@ -1,7 +1,8 @@
 import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "../host-scroll";
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../typography";
 import { hasOwnNumber } from "../../shared/logic/reply";
 import { useItemFeedback } from "./feedback";
 import { CheckBox } from "./inputs";
@@ -55,7 +56,7 @@ import { ErrorLine } from "../node-renderer";
 import { propsKey, usePersistedState, useUiRuntime } from "../runtime";
 
 export function Timer({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, monoFont } = useUiRuntime();
   const totalSeconds = finiteNumber(props.seconds);
   const label = optionalText(props.label) ?? (totalSeconds !== null ? "Timer" : "Stopwatch");
   const [clock, setClock] = useState<Clock>(STOPPED);
@@ -88,7 +89,7 @@ export function Timer({ props }: { props: Props }) {
     >
       <View style={{ gap: 2 }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{label}</Text>
-        <Text style={{ color: theme.colors.foreground, fontSize: 22, fontWeight: "700", fontFamily: "monospace" }}>
+        <Text style={{ color: theme.colors.foreground, fontSize: 22, fontWeight: "700", fontFamily: monoFont }}>
           {formatClock(shownSeconds)}
         </Text>
       </View>
@@ -264,7 +265,7 @@ export function Flashcards({ props }: { props: Props }) {
 }
 
 export function Walkthrough({ props }: { props: Props }) {
-  const { theme, compact } = useUiRuntime();
+  const { theme, monoFont, compact } = useUiRuntime();
   const { steps } = parseSteps(props.steps);
   const [stepIdx, setStepIdx] = useState(0);
   if (steps.length === 0) return <ErrorLine message="Walkthrough has no steps" />;
@@ -300,7 +301,7 @@ export function Walkthrough({ props }: { props: Props }) {
             borderColor: theme.colors.border,
           }}
         >
-          <Text selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
+          <Text selectable style={{ color: theme.colors.foreground, fontFamily: monoFont, fontSize: 12 }}>
             {current.code}
           </Text>
         </View>
@@ -338,7 +339,7 @@ export function Walkthrough({ props }: { props: Props }) {
 }
 
 export function Plan({ props }: { props: Props }) {
-  const { theme, run, answer } = useUiRuntime();
+  const { theme, monoFont, run, answer } = useUiRuntime();
   const { steps, error } = readPlan(props.steps);
   const submitLabel = optionalText(props.submit) ?? "Approve plan";
   const [checked, setChecked] = usePersistedState<boolean[]>(
@@ -401,7 +402,7 @@ export function Plan({ props }: { props: Props }) {
                   {step.files.map((f, fIdx) => (
                     <Text
                       key={fIdx}
-                      style={{ color: theme.colors.foregroundMuted, fontFamily: "monospace", fontSize: 11 }}
+                      style={{ color: theme.colors.foregroundMuted, fontFamily: monoFont, fontSize: 11 }}
                     >
                       {f.line === null ? f.path : `${f.path}:${f.line}`}
                     </Text>
@@ -443,7 +444,7 @@ export function Plan({ props }: { props: Props }) {
 }
 
 export function Decision({ props }: { props: Props }) {
-  const { theme, run } = useUiRuntime();
+  const { theme, monoFont, run } = useUiRuntime();
   const feedback = useItemFeedback(`decision:${propsKey(props.options)}`, { comments: props.comments === true, editable: false });
   const parsed = readDecision(props.options, props.criteria);
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
@@ -492,7 +493,7 @@ export function Decision({ props }: { props: Props }) {
                 >
                   <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, paddingHorizontal: 4 }}>−</Text>
                 </Pressable>
-                <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600", fontFamily: "monospace" }}>
+                <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600", fontFamily: monoFont }}>
                   {round(w, 2)}
                 </Text>
                 <Pressable
@@ -577,7 +578,7 @@ export function Decision({ props }: { props: Props }) {
 }
 
 export function Estimate({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, monoFont } = useUiRuntime();
   const { tasks, error } = readEstimate(props.tasks);
   if (error) return <ErrorLine message={error} />;
   const unit = estimateUnit(props.unit);
@@ -629,7 +630,7 @@ export function Estimate({ props }: { props: Props }) {
             <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
               {est.task.title}
             </Text>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: monoFont }}>
               {est.error
                 ? est.error
                 : `${est.task.low} / ${round(est.likely, 1)} / ${est.task.high} ${unit}`}
@@ -642,7 +643,7 @@ export function Estimate({ props }: { props: Props }) {
 }
 
 export function Board({ props }: { props: Props }) {
-  const { theme, compact } = useUiRuntime();
+  const { theme, monoFont, compact } = useUiRuntime();
   const parsed = readBoard(props.items, props.columns);
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const board = parsed.value;
@@ -685,7 +686,7 @@ export function Board({ props }: { props: Props }) {
               >
                 <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 6 }}>
                   {card.key ? (
-                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
+                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: monoFont }}>
                       {card.key}
                     </Text>
                   ) : null}
