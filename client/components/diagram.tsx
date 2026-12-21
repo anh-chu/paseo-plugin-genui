@@ -273,7 +273,10 @@ function Drawing({
     return (
       <View style={{ width: parsed.layout.width, height: parsed.layout.height, paddingBottom: 4 }}>
         {parsed.layout.edges.map((edge, index) => (
-          <EdgeView key={index} edge={edge} theme={theme} />
+          <EdgeView key={`line-${index}`} edge={edge} theme={theme} part="line" />
+        ))}
+        {parsed.layout.edges.map((edge, index) => (
+          <EdgeView key={`marker-${index}`} edge={edge} theme={theme} part="marker" />
         ))}
         {parsed.layout.nodes.map((node) => {
           const detail = detailFor(details, node.id, node.label);
@@ -290,6 +293,9 @@ function Drawing({
             />
           );
         })}
+        {parsed.layout.edges.map((edge, index) => (
+          <EdgeView key={`label-${index}`} edge={edge} theme={theme} part="label" />
+        ))}
       </View>
     );
   }
@@ -362,11 +368,12 @@ function NodeView({
   );
 }
 
-function EdgeView({ edge, theme }: { edge: LaidOutEdge; theme: PluginTheme }) {
+// Drawn in three passes (lines, markers, labels) so no edge covers another edge's label.
+function EdgeView({ edge, theme, part }: { edge: LaidOutEdge; theme: PluginTheme; part: "line" | "marker" | "label" }) {
   const color = theme.colors.foregroundMuted;
   return (
     <>
-      {edge.segments.map((seg, i) => (
+      {part === "line" && edge.segments.map((seg, i) => (
         <View
           key={i}
           style={{
@@ -379,7 +386,7 @@ function EdgeView({ edge, theme }: { edge: LaidOutEdge; theme: PluginTheme }) {
           }}
         />
       ))}
-      {edge.arrowAt ? (
+      {part === "marker" && edge.arrowAt ? (
         <View
           style={{
             position: "absolute",
@@ -392,7 +399,7 @@ function EdgeView({ edge, theme }: { edge: LaidOutEdge; theme: PluginTheme }) {
           }}
         />
       ) : null}
-      {edge.label && edge.labelAt ? (
+      {part === "label" && edge.label && edge.labelAt ? (
         <View
           style={{
             position: "absolute",
