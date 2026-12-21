@@ -4,6 +4,7 @@
 // throwing. A list that is still streaming ends in a half-written item; the
 // readers skip that last item quietly rather than flash an error for it.
 import type { Value } from "../core/types";
+import { isSafePaseoLink } from "./paseo-link";
 import { isNode, isObject, text } from "./values";
 import type { KeyValuePair } from "./content-model";
 
@@ -118,7 +119,8 @@ export function sourceLinks(items: readonly Value[]): SourceLink[] {
     // A streaming `{title: "…"` has not reached its url yet.
     if (fields.url === undefined && last) return;
     const raw = text(fields.url).trim();
-    const url = parseUrl(raw, ["https", "http", "paseo"]);
+    const parsedUrl = parseUrl(raw, ["https", "http", "paseo"]);
+    const url = parsedUrl !== null && (parsedUrl.protocol !== "paseo:" || isSafePaseoLink(raw)) ? parsedUrl : null;
     if (url === null) {
       out.push({
         ok: false,

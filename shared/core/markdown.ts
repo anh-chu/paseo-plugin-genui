@@ -1,6 +1,7 @@
 // A static markdown rendering of an evaluated UI for clients that cannot run
 // it (mobile app, notifications, CLI): readable on a phone, no HTML.
 import type { LoadedData } from "./data";
+import { isSafePaseoLink } from "../logic/paseo-link";
 import { acceptanceVerdict, cellsLine, checkLabel, isCellGap, isGap, needsPlaces, ownerContradiction, readAcceptance, type Check, type Evidence as AcceptanceEvidence } from "./acceptance";
 import { conditionDifferences, conditionsWarning, readCompare, type CompareImage } from "./compare";
 import { analyse, countsText, describeRegion, formatClock, formatWer, readTracks } from "./transcript";
@@ -932,6 +933,7 @@ const ENTITY_KINDS: Record<string, string> = {
 function webUrl(raw: string, protocols: readonly string[]): URL | null {
   try {
     const url = new URL(raw.trim());
+    if (url.protocol === "paseo:") return protocols.includes("paseo:") && isSafePaseoLink(raw) ? url : null;
     return protocols.includes(url.protocol) && url.hostname !== "" ? url : null;
   } catch {
     return null;

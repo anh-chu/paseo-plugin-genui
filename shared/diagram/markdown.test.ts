@@ -28,6 +28,10 @@ describe("parseInline links", () => {
     ]);
   });
 
+  it("shows a paseo:// link outside the allowlist as its text", () => {
+    expect(parseInline("[x](paseo://pair#offer=abc)")).toEqual([{ kind: "text", text: "x" }]);
+  });
+
   it("shows a link with an unsafe scheme as its text", () => {
     expect(parseInline("[x](javascript:void)")).toEqual([{ kind: "text", text: "x" }]);
   });

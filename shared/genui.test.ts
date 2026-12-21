@@ -105,6 +105,8 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
     expect(run("paseo://h/srv_1/agent/a1")).toEqual([]);
     expect(run("javascript:alert(1)")).not.toEqual([]);
     expect(run("file:///etc/passwd")).not.toEqual([]);
+    expect(run("paseo://pair#offer=abc")).not.toEqual([]);
+    expect(run("paseo://h/srv_1/agent/a1?x=1")).not.toEqual([]);
   });
 
   it("keeps paseo:// links in List and Sources markdown fallback and distinguishes untitled paseo Sources", () => {
