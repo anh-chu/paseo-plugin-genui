@@ -3,6 +3,7 @@ import { Platform, Pressable, Text, View, type TextStyle } from "react-native";
 import { formatShare, pieSlices, radarPoint } from "../../shared/logic/chartMath";
 import {
   bands,
+  axisLabel,
   numberLabel,
   pickRow,
   plot,
@@ -213,7 +214,7 @@ export function Cartesian({ kind, labels, series, unit, stacked }: ChartProps & 
                   adjustsFontSizeToFit
                   style={[axisText, { top: y - 9, right: w + 8, width: gutter - 10, textAlign: "right" }]}
                 >
-                  {numberLabel(value)}
+                  {axisLabel(value)}
                 </Text>
                 <View
                   style={{
@@ -388,7 +389,7 @@ export function Radar({ series, labels, unit }: ChartProps) {
         ) : null}
       </View>
       <Text style={{ fontSize, color: theme.colors.foregroundMuted }}>
-        {numberLabel(min)} → {numberLabel(max)} {unit}
+        {axisLabel(min)} → {axisLabel(max)} {unit}
       </Text>
     </View>
   );

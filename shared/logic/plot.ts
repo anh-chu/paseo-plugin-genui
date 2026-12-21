@@ -22,9 +22,17 @@ export function zoomRange(count: number, size: number, focus: number) {
   return { start, end: start + length };
 }
 
+const EXACT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 14 });
+const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+/** Full value with thousands grouping, for readouts and tooltips. Not rounded to two places: that hides process deviations. */
 export function numberLabel(n: number): string {
-  // Do not use the generic two-place formatter: it hides process deviations.
-  return String(Number(n.toPrecision(14)));
+  return EXACT.format(Number(n.toPrecision(14)));
+}
+
+/** Short form for axis ticks and range labels: 12,500 reads 12.5K from 10,000 up. */
+export function axisLabel(n: number): string {
+  return Math.abs(n) >= 10000 ? COMPACT.format(n) : numberLabel(n);
 }
 
 export function axis(min: number, max: number, zero: boolean) {

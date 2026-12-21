@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axis, bands, numberLabel, pickRow, plot, samples, zoomRange, type Kind } from "./plot";
+import { axis, axisLabel, bands, numberLabel, pickRow, plot, samples, zoomRange, type Kind } from "./plot";
 
 function draw(kind: Kind, values: (number | null)[][], stacked = false, labels = values[0].map((_, i) => String(i))) {
   return plot(kind, samples(kind, labels, values), values, ["blue", "green"], stacked, 300, 160);
@@ -91,5 +91,20 @@ describe("Chart geometry", () => {
         [0, 2],
       ]).map((r) => r.width),
     ).toEqual([1.5, 0.5]);
+  });
+});
+
+describe("number labels", () => {
+  it("groups thousands and keeps precision in readouts", () => {
+    expect(numberLabel(1234567.891)).toBe("1,234,567.891");
+    expect(numberLabel(1.858)).toBe("1.858");
+    expect(numberLabel(0.1 + 0.2)).toBe("0.3");
+  });
+  it("shortens large axis values and keeps small ones exact", () => {
+    expect(axisLabel(2500000)).toBe("2.5M");
+    expect(axisLabel(12500)).toBe("12.5K");
+    expect(axisLabel(-30000)).toBe("-30K");
+    expect(axisLabel(9500)).toBe("9,500");
+    expect(axisLabel(0.25)).toBe("0.25");
   });
 });
