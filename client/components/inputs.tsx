@@ -19,8 +19,10 @@ import {
 } from "../../shared/logic/choose-logic";
 import {
   addItem,
+  cellKeyboardType,
   itemText,
   radioOptions,
+  sliderValueAt,
   stepBy,
   stepperValue,
   stepRange,
@@ -76,6 +78,10 @@ export function Slider({ props }: { props: Props }) {
   const span = Math.max(0.0001, max - min);
   const pct = Math.min(100, Math.max(0, ((current - min) / span) * 100));
   const range = stepRange(min, max, step);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const setFromTouch = (x: number | undefined) => {
+    if (typeof x === "number") setValue(binding.name, sliderValueAt(x, trackWidth, min, max, step));
+  };
 
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
     const raw = min + t * span;
@@ -89,6 +95,7 @@ export function Slider({ props }: { props: Props }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Pressable
           accessibilityRole="button"
+          hitSlop={9}
           onPress={() => setValue(binding.name, stepBy(current, -1, range))}
           style={{
             width: 26,
@@ -103,23 +110,20 @@ export function Slider({ props }: { props: Props }) {
         >
           <Text style={{ color: theme.colors.foreground, fontSize: 14 }}>−</Text>
         </Pressable>
-        <Pressable
+        <View
           style={{
             flex: 1,
-            height: 10,
-            borderRadius: 5,
-            backgroundColor: theme.colors.surface2,
-            overflow: "hidden",
+            height: 24,
+            justifyContent: "center",
           }}
-          onPress={(e) => {
-            const locX = (e.nativeEvent as { locationX?: number }).locationX;
-            if (typeof locX === "number" && locX >= 0) {
-              const ratio = Math.min(1, Math.max(0, locX / 200));
-              const next = Math.round(((min + ratio * span) - min) / step) * step + min;
-              setValue(binding.name, Math.min(max, Math.max(min, Number(next.toFixed(6)))));
-            }
-          }}
+          onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={(e) => setFromTouch(e.nativeEvent.locationX)}
+          onResponderMove={(e) => setFromTouch(e.nativeEvent.locationX)}
         >
+        <View style={{ height: 10, borderRadius: 5, backgroundColor: theme.colors.surface2, overflow: "hidden", pointerEvents: "none" }}>
           <View
             style={{
               width: `${pct}%`,
@@ -128,9 +132,11 @@ export function Slider({ props }: { props: Props }) {
               borderRadius: 5,
             }}
           />
-        </Pressable>
+        </View>
+        </View>
         <Pressable
           accessibilityRole="button"
+          hitSlop={9}
           onPress={() => setValue(binding.name, stepBy(current, 1, range))}
           style={{
             width: 26,
@@ -177,6 +183,7 @@ export function Stepper({ props }: { props: Props }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Pressable
           accessibilityRole="button"
+          hitSlop={9}
           onPress={() => setValue(binding.name, stepBy(current, -1, range))}
           style={{
             width: 28,
@@ -205,6 +212,7 @@ export function Stepper({ props }: { props: Props }) {
         </Text>
         <Pressable
           accessibilityRole="button"
+          hitSlop={9}
           onPress={() => setValue(binding.name, stepBy(current, 1, range))}
           style={{
             width: 28,
@@ -430,7 +438,7 @@ export function Checklist({ props }: { props: Props }) {
               }}
             >
               <CheckBox checked={checked} />
-              <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{itemText(opt)}</Text>
+              <Text style={{ color: theme.colors.foreground, fontSize: 13, flex: 1 }}>{itemText(opt)}</Text>
             </Pressable>
           );
         })}
@@ -802,6 +810,7 @@ export function EditableTable({ props }: { props: Props }) {
                   <View key={col.key} style={{ width: 130, paddingHorizontal: 6, paddingVertical: 4 }}>
                     <TextInput
                       defaultValue={cellVal === null ? "" : String(cellVal)}
+                      keyboardType={cellKeyboardType(col.type)}
                       onChangeText={(txt) => {
                         if (col.type === "number") {
                           const parsed = parseNumberInput(txt);
