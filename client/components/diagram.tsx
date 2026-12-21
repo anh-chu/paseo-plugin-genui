@@ -1,8 +1,17 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, Modal, ScrollView as SheetScrollView } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/react-native";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  LayoutChangeEvent,
+  Modal as RNModal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { ScrollView } from "../host-scroll";
-import React, { useMemo, useState } from "react";
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
   EDGE_LABEL_FONT,
@@ -17,9 +26,10 @@ import {
   type LaidOutNode,
 } from "../../shared/diagram/layout";
 import { parseSequence, type ArrowHead } from "../../shared/diagram/sequence";
-import { fitRowZoom, zoomIn, zoomOut } from "../../shared/diagram/zoom";
+import { fitBothScale, fitRowZoom, zoomIn, zoomOut, type Size } from "../../shared/diagram/zoom";
 import { arrowheadStyle } from "../../shared/diagram/arrowhead";
 import { detailFor, parseDetails, type DiagramDetail } from "../../shared/logic/explain-logic";
+import { wheelFactor, zoomAt, type LightboxView } from "../../shared/logic/lightbox";
 import { isNode, text, type Props } from "../../shared/logic/values";
 import { MarkdownText } from "../markdown";
 import { RenderNode } from "../node-renderer";
@@ -58,9 +68,6 @@ export function Diagram({ props }: { props: Props }) {
   const [available, setAvailable] = useState(0);
   const [sequenceHeight, setSequenceHeight] = useState<number>();
   const [zoom, setZoom] = useState(1);
-  // Canvas text ignores the system font size (see NodeView), so the pop-out,
-  // which has no zoom of its own, scales the whole drawing by it instead.
-  const { fontScale } = useWindowDimensions();
 
   if (parsed.kind === "unsupported") {
     return (
@@ -152,6 +159,7 @@ export function Diagram({ props }: { props: Props }) {
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Expand diagram"
           onPress={() => setPopped(true)}
           style={{
             paddingHorizontal: 8,
@@ -236,39 +244,362 @@ export function Diagram({ props }: { props: Props }) {
       ) : null}
 
       {popped ? (
-        <Modal
-          title="Diagram"
-          icon={<Icon name="Workflow" size={16} color={theme.colors.foregroundMuted} />}
-          open={popped}
-          onOpenChange={setPopped}
-        >
-          <Modal.Content>
-            <SheetScrollView horizontal>
-              <View style={{ width: natural.width * fontScale, height: natural.height * fontScale }}>
-                <View
-                  style={{
-                    width: natural.width,
-                    height: natural.height,
-                    transform: [{ scale: fontScale }],
-                    transformOrigin: "top left",
-                  }}
-                >
-                  <Drawing
-                    parsed={parsed}
-                    theme={theme}
-                    details={details}
-                    selectedKey={selectedDetail?.key ?? null}
-                    onSelectDetail={(detail) =>
-                      setSelectedDetail((prev) => (prev?.key === detail.key ? null : detail))
-                    }
-                  />
-                </View>
-              </View>
-            </SheetScrollView>
-          </Modal.Content>
-        </Modal>
+        <DiagramLightbox
+          parsed={parsed}
+          natural={{ width: natural.width, height }}
+          theme={theme}
+          compact={compact}
+          details={details}
+          selectedDetail={selectedDetail}
+          onSelectDetail={(detail) =>
+            setSelectedDetail((prev) => (prev?.key === detail.key ? null : detail))
+          }
+          onClearDetail={() => setSelectedDetail(null)}
+          onClose={() => setPopped(false)}
+        />
       ) : null}
     </View>
+  );
+}
+
+type PointerLike = { clientX: number; clientY: number; button: number };
+type WheelLike = {
+  clientX: number;
+  clientY: number;
+  deltaY: number;
+  deltaMode: number;
+  ctrlKey: boolean;
+  preventDefault(): void;
+};
+type KeyLike = { key: string };
+type StageNode = {
+  addEventListener(type: string, listener: (event: never) => void, options?: { passive: boolean }): void;
+  removeEventListener(type: string, listener: (event: never) => void): void;
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number };
+};
+type WebWindowLike = {
+  addEventListener(type: "keydown", listener: (event: KeyLike) => void): void;
+  removeEventListener(type: "keydown", listener: (event: KeyLike) => void): void;
+};
+
+const LIGHTBOX_PAD = 28;
+
+function DiagramLightbox({
+  parsed,
+  natural,
+  theme,
+  compact,
+  details,
+  selectedDetail,
+  onSelectDetail,
+  onClearDetail,
+  onClose,
+}: {
+  parsed: DrawableDiagram;
+  natural: Size;
+  theme: PluginTheme;
+  compact: boolean;
+  details: readonly DiagramDetail[];
+  selectedDetail: DiagramDetail | null;
+  onSelectDetail(detail: DiagramDetail): void;
+  onClearDetail(): void;
+  onClose(): void;
+}) {
+  const web = Platform.OS === "web";
+  const viewport = useWindowDimensions();
+  const [stage, setStage] = useState<Size | null>(null);
+  const [view, setView] = useState<LightboxView | null>(null);
+  const stageRef = useRef<View>(null);
+  const moved = useRef(false);
+
+  const cardWidth = Math.round(viewport.width * (compact ? 0.96 : 0.92));
+  const cardHeight = Math.round(viewport.height * (compact ? 0.92 : 0.88));
+  const { width: stageWidth, height: stageHeight } = stage ?? { width: cardWidth, height: cardHeight };
+
+  // Canvas text has fixed metrics. Keep 100% at the system font scale, then
+  // fit both axes again when the window or the node detail panel changes size.
+  const size = { width: natural.width * viewport.fontScale, height: natural.height * viewport.fontScale };
+  const fit = Math.min(1, fitBothScale(size, { width: stageWidth, height: stageHeight }, LIGHTBOX_PAD));
+  const current = view ?? { zoom: fit, x: 0, y: 0 };
+  const scale = current.zoom * viewport.fontScale;
+  const shown = { width: natural.width * scale, height: natural.height * scale };
+  const canPan = web && current.zoom > fit;
+
+  const latest = useRef({ current, fit, canPan, onClose });
+  useLayoutEffect(() => {
+    latest.current = { current, fit, canPan, onClose };
+  });
+
+  useEffect(() => {
+    if (!web) return;
+    const win = (globalThis as { window?: WebWindowLike }).window;
+    if (!win?.addEventListener) return;
+    const onKeyDown = (e: KeyLike) => {
+      if (e.key === "Escape") latest.current.onClose();
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [web]);
+
+  useEffect(() => {
+    const node = stageRef.current as unknown as StageNode | null;
+    if (!web || node === null) return;
+    const fromCentre = (e: { clientX: number; clientY: number }) => {
+      const r = node.getBoundingClientRect();
+      return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
+    };
+    let drag: { px: number; py: number; x: number; y: number } | null = null;
+    const onWheel = (e: WheelLike) => {
+      e.preventDefault();
+      const { current: now, fit: f } = latest.current;
+      setView(zoomAt(now, wheelFactor(e.deltaY, e.ctrlKey, e.deltaMode), fromCentre(e), f));
+    };
+    const onDown = (e: PointerLike) => {
+      if (e.button !== 0) return;
+      moved.current = false;
+      const { x, y } = latest.current.current;
+      drag = { px: e.clientX, py: e.clientY, x, y };
+    };
+    const onMove = (e: PointerLike) => {
+      if (drag === null) return;
+      const dx = e.clientX - drag.px;
+      const dy = e.clientY - drag.py;
+      if (!moved.current && Math.hypot(dx, dy) < 4) return;
+      moved.current = true;
+      const { current: now, canPan: pannable } = latest.current;
+      if (pannable) setView({ zoom: now.zoom, x: drag.x + dx, y: drag.y + dy });
+    };
+    const onUp = () => {
+      drag = null;
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    node.addEventListener("pointerdown", onDown);
+    node.addEventListener("pointermove", onMove);
+    node.addEventListener("pointerup", onUp);
+    node.addEventListener("pointerleave", onUp);
+    return () => {
+      node.removeEventListener("wheel", onWheel);
+      node.removeEventListener("pointerdown", onDown);
+      node.removeEventListener("pointermove", onMove);
+      node.removeEventListener("pointerup", onUp);
+      node.removeEventListener("pointerleave", onUp);
+    };
+  }, [web]);
+
+  const stepZoom = (factor: number) => setView(zoomAt(current, factor, { x: 0, y: 0 }, fit));
+  const toggleFit = () => setView(view === null && fit < 1 ? { zoom: 1, x: 0, y: 0 } : null);
+
+  const handleSelectDetail = (detail: DiagramDetail) => {
+    if (moved.current) return;
+    onSelectDetail(detail);
+  };
+
+  const btnStyle = {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 6,
+    backgroundColor: theme.colors.surface2,
+  };
+
+  const hint = web
+    ? `Scroll to zoom${canPan ? " · drag to pan" : ""} · Esc to close`
+    : view !== null ? "Tap Fit to see full diagram" : fit < 1 ? "Tap the percentage for actual size" : "";
+
+  const drawing = (
+    <View style={{ width: natural.width, height: natural.height, transform: [{ scale }], transformOrigin: "top left" }}>
+      <Drawing
+        parsed={parsed}
+        theme={theme}
+        details={details}
+        selectedKey={selectedDetail?.key ?? null}
+        onSelectDetail={handleSelectDetail}
+      />
+    </View>
+  );
+
+  return (
+    <RNModal transparent animationType="fade" visible onRequestClose={onClose} statusBarTranslucent>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: "rgba(0,0,0,0.55)",
+          justifyContent: "center",
+          alignItems: "center",
+          padding: compact ? 8 : 20,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close diagram"
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          style={{
+            width: cardWidth,
+            height: cardHeight,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface0,
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: theme.colors.border,
+              gap: 8,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+              <Icon name="Workflow" size={16} color={theme.colors.foregroundMuted} />
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>
+                Diagram
+              </Text>
+              {cardWidth > 500 ? (
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+                  {natural.width} × {natural.height}
+                </Text>
+              ) : null}
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => stepZoom(0.8)} style={btnStyle}>
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>−</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Toggle fit or 100%" onPress={toggleFit} style={btnStyle}>
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                  {Math.round(current.zoom * 100)}%
+                </Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => stepZoom(1.25)} style={btnStyle}>
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>+</Text>
+              </Pressable>
+              {view !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Fit to window"
+                  onPress={() => setView(null)}
+                  style={btnStyle}
+                >
+                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>Fit</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={10}
+                onPress={onClose}
+                style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 }}
+              >
+                <Icon name="X" size={16} color={theme.colors.foregroundMuted} />
+              </Pressable>
+            </View>
+          </View>
+
+          {web ? (
+            <View
+              ref={stageRef}
+              onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+              style={{
+                flex: 1,
+                overflow: "hidden",
+                backgroundColor: theme.colors.surface1,
+                cursor: canPan ? "grab" : "default",
+              } as never}
+            >
+              <View
+                style={{
+                  position: "absolute",
+                  left: (stageWidth - shown.width) / 2 + current.x,
+                  top: (stageHeight - shown.height) / 2 + current.y,
+                  width: shown.width,
+                  height: shown.height,
+                }}
+              >
+                {drawing}
+              </View>
+            </View>
+          ) : (
+            <ScrollView
+              style={{ flex: 1, backgroundColor: theme.colors.surface1 }}
+              contentContainerStyle={{
+                minWidth: stageWidth,
+                minHeight: stageHeight,
+                padding: LIGHTBOX_PAD,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+              horizontal
+            >
+              <ScrollView
+                contentContainerStyle={{
+                  minHeight: stageHeight - LIGHTBOX_PAD * 2,
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <View style={shown}>{drawing}</View>
+              </ScrollView>
+            </ScrollView>
+          )}
+
+          {selectedDetail !== null ? (
+            <View
+              style={{
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+                backgroundColor: theme.colors.surface2,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                maxHeight: Math.round(cardHeight * 0.3),
+                gap: 6,
+              }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
+                  {selectedDetail.key}
+                </Text>
+                <Pressable onPress={onClearDetail} hitSlop={8}>
+                  <Icon name="X" size={13} color={theme.colors.foregroundMuted} />
+                </Pressable>
+              </View>
+              <ScrollView>
+                {selectedDetail.parts.map((part, idx) =>
+                  typeof part === "string" ? (
+                    <MarkdownText key={idx} text={part} theme={theme} compact={compact} />
+                  ) : isNode(part) ? (
+                    <RenderNode key={idx} node={part} />
+                  ) : null,
+                )}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {hint ? (
+            <View
+              style={{
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: theme.colors.border,
+                paddingVertical: 6,
+                paddingHorizontal: 12,
+                backgroundColor: theme.colors.surface0,
+              }}
+            >
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, textAlign: "center" }}>
+                {hint}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </RNModal>
   );
 }
 
