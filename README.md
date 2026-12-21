@@ -87,4 +87,6 @@ paseo plugin reload genui
 
 ### Spawned agents
 
-The opt-in **Skip agents started by other agents** setting omits automatic instructions for new agents with a `paseo.parent-agent-id` creation label. It defaults off. Top-level agents and user-facing handoffs labeled `usage-router=handoff` keep the reference. Existing agents are unchanged.
+The opt-in **Skip agents started by other agents** setting omits automatic instructions for new agents with a `paseo.parent-agent-id` label. It defaults off. Top-level agents and user-facing handoffs labeled `usage-router=handoff` keep the reference. Existing agents are unchanged.
+
+The setting needs Paseo 0.18 or later, because the instructions are added when the agent's session opens. On older hosts the switch is hidden and every new agent gets its instructions when it is created, as before.

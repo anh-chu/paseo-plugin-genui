@@ -4,7 +4,8 @@ import React from "react";
 import { Text, View } from "react-native";
 import { genuiSettings } from "../shared/settings";
 
-export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
+/** `canSkipSpawnedAgents` is false on a Paseo too old to deliver instructions when a session opens. */
+export function GenUiSettingsScreen({ theme, canSkipSpawnedAgents }: PluginSurfaceProps & { canSkipSpawnedAgents: boolean }) {
   const settings = useSettings(genuiSettings);
   const [folders, setFolders] = React.useState<string | null>(null);
 
@@ -38,14 +39,16 @@ export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
               void save({ ...values, autoInstructions }, revision);
             }}
           />
-          <SettingsSwitch
-            label="Skip agents started by other agents"
-            hint="Omits automatic instructions from new child agents. User-facing usage-router handoffs keep the reference. Existing agents are unchanged."
-            value={values.skipSpawnedAgents}
-            onValueChange={(skipSpawnedAgents) => {
-              void save({ ...values, skipSpawnedAgents }, revision);
-            }}
-          />
+          {canSkipSpawnedAgents ? (
+            <SettingsSwitch
+              label="Skip agents started by other agents"
+              hint="Omits automatic instructions from new child agents. User-facing usage-router handoffs keep the reference. Existing agents are unchanged."
+              value={values.skipSpawnedAgents}
+              onValueChange={(skipSpawnedAgents) => {
+                void save({ ...values, skipSpawnedAgents }, revision);
+              }}
+            />
+          ) : null}
           <SettingsSwitch
             label="Ask agents to fix broken blocks"
             hint="When a reply has ```ui blocks that show as errors, send the agent one follow-up to rewrite them. The follow-up is a new turn, so the chat shows as unread again when it ends."

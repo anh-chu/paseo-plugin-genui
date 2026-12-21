@@ -34,6 +34,9 @@ export default function contribute(client: PluginClientContext) {
 
   const host = client as PluginClientContext & { workspaceLayout?: WorkspaceLayout };
   const workspaceLayout = host.workspaceLayout?.bind(host);
+  // The setting needs a host that adds instructions when a session opens (Paseo 0.18 and later; 0.17 would work, but only 0.18 is detectable on both sides).
+  // Hosts that old have no onNotificationOpen, which arrived with 0.18, so its absence hides the switch.
+  const canSkipSpawnedAgents = typeof (client as { onNotificationOpen?: unknown }).onNotificationOpen === "function";
   const removeQueuePills = registerQueuePills(client);
 
   client.addTimelineTransformer({
@@ -83,7 +86,7 @@ export default function contribute(client: PluginClientContext) {
     id: "preferences",
     title: "Generative UI",
     icon: "LayoutGrid",
-    Component: GenUiSettingsScreen,
+    Component: (props) => <GenUiSettingsScreen {...props} canSkipSpawnedAgents={canSkipSpawnedAgents} />,
   });
 
   client.addSlashCommand({
