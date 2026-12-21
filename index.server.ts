@@ -3,10 +3,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER, turnReply } from "./shared/fallback";
 import { buildFullInstructions, GENUI_MARKER } from "./shared/instructions";
 
-/** Put this in an agent's system prompt to keep the GenUI instructions out of it. */
-const GENUI_OFF_MARKER = "[paseo-plugin-genui:off]";
-/** paseo-bots opens every bot chat's system prompt with this line (shared/bot.ts promptSections). */
-const PASEO_BOTS_PERSONA = /^You are .+, a personal bot running inside Paseo\./;
+import { GENUI_OFF_ENV, genuiOptedOut } from "./shared/opt-out";
 import {
   appendDemoRpc,
   checkUiRpc,
@@ -106,7 +103,10 @@ export default function contribute(server: PluginServerContext) {
     // env (no labels), so read the system prompt: paseo-bots always opens it with its persona line, and
     // any agent can opt out by putting GENUI_OFF_MARKER in its system prompt.
     const prompt = request.config.systemPrompt ?? "";
-    if (prompt.includes(GENUI_OFF_MARKER) || PASEO_BOTS_PERSONA.test(prompt)) return;
+    if (genuiOptedOut(prompt)) {
+      // The session_open payload has no system prompt, so flag the agent through its env for the tool check there.
+      return { ...request, env: { ...request.env, [GENUI_OFF_ENV]: "1" } };
+    }
     const current = await settings.read();
     if (current.status === "ready" && !current.values.autoInstructions) return;
     const webOn = current.status === "ready" ? current.values.webLookups : true;
@@ -159,14 +159,15 @@ export default function contribute(server: PluginServerContext) {
 
   server.before("agent.session_open", async ({ request }) => {
     const current = await settings.read();
-    const renderTool = current.status !== "ready" || current.values.autoInstructions;
+    const { [GENUI_OFF_ENV]: optedOut, ...env } = request.env;
+    const renderTool = optedOut !== "1" && (current.status !== "ready" || current.values.autoInstructions);
     const storageDir = agentStorageDir(request.agentId);
     await mkdir(storageDir, { recursive: true }).catch(() => undefined);
     return {
       ...request,
       tools: renderTool ? [...request.tools, renderUiTool] : request.tools,
       env: {
-        ...request.env,
+        ...env,
         BB_THREAD_STORAGE: storageDir,
         PASEO_THREAD_STORAGE: storageDir,
       },
