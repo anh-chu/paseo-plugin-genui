@@ -192,6 +192,7 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
   // "Depth" runs along the flow, "breadth" across it; transposing at the end is
   // what makes LR fall out of the same maths as TD.
   const depthOffsets: number[] = [];
+  const depthEnds: number[] = [];
   let depthCursor = 0;
   const rowBreadth = rows.map((row) => {
     const total = row.reduce((sum, id) => {
@@ -224,6 +225,7 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
       }),
       0,
     );
+    depthEnds.push(depthCursor + deepest);
     depthCursor += deepest + gaps[rowIndex];
   }
   const totalDepth = Math.max(0, depthCursor - (gaps[rows.length - 1] ?? LAYER_GAP));
@@ -262,16 +264,31 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
   // An edge that skips a layer cannot be routed between its endpoints: the
   // straight path crosses whatever sits in the layers between them. Those edges
   // get a lane outside the node band instead, one per edge so they do not stack.
-  const spans = (edge: FlowEdge): boolean => {
+  const lanes = new Map<FlowEdge, Lane>();
+  // Turn in the gap beyond the entire layer, including any larger siblings.
+  const turn = (layer: number, towardNext: boolean) => {
+    const depth = towardNext ? depthEnds[layer] + LANE_GAP / 2 : depthOffsets[layer] - LANE_GAP / 2;
+    return flip ? totalDepth - depth : depth;
+  };
+  // Leave half a gap on both sides of the band. Wide labels need a wider lane.
+  let laneCursor = widestRow + LANE_GAP / 2;
+  for (const edge of edges) {
     const from = finals.get(edge.from);
     const to = finals.get(edge.to);
-    return !!from && !!to && Math.abs(to.layer - from.layer) > 1;
-  };
-  const longEdges = edges.filter(spans);
-  const laneBand = longEdges.length * LANE_GAP + (longEdges.length > 0 ? LANE_GAP : 0);
+    if (!from || !to || Math.abs(to.layer - from.layer) <= 1) continue;
 
-  const contentBreadth = across ? widestRow : totalDepth;
-  const lanes = new Map(longEdges.map((edge, index) => [edge, contentBreadth + LANE_GAP * (index + 1)]));
+    const label = edge.label ? measureEdgeLabel(edge.label) : null;
+    const breadth = label ? (across ? label.height : label.width) : 0;
+    const laneSize = Math.max(LANE_GAP, breadth);
+    const towardNext = to.layer > from.layer;
+    lanes.set(edge, {
+      position: laneCursor + laneSize / 2,
+      exit: turn(from.layer, towardNext),
+      entry: turn(to.layer, !towardNext),
+    });
+    laneCursor += laneSize;
+  }
+  const laneBand = lanes.size ? laneCursor - widestRow + LANE_GAP / 2 : 0;
 
   const routed = edges.map((edge) =>
     route(edge, finals.get(edge.from), finals.get(edge.to), across, lanes.get(edge)),
@@ -323,13 +340,19 @@ const placeLabel = (edge: FlowEdge, x: number, y: number): LaidOutEdge["labelAt"
   return { x, y, width, height };
 };
 
+interface Lane {
+  position: number;
+  exit: number;
+  entry: number;
+}
+
 /** Three orthogonal segments between neighbours; five through a lane when not. */
 function route(
   edge: FlowEdge,
   from: LaidOutNode | undefined,
   to: LaidOutNode | undefined,
   across: boolean,
-  lane?: number,
+  lane?: Lane,
 ): LaidOutEdge {
   if (!from || !to) return { ...edge, segments: [], arrowAt: null, labelAt: null };
   if (lane !== undefined) return routeThroughLane(edge, from, to, across, lane);
@@ -383,47 +406,49 @@ function routeThroughLane(
   from: LaidOutNode,
   to: LaidOutNode,
   across: boolean,
-  lane: number,
+  { position: lane, exit, entry }: Lane,
 ): LaidOutEdge {
   if (across) {
-    const startX = from.x + from.width;
-    const endX = to.x;
+    const forward = to.x >= from.x;
+    const startX = forward ? from.x + from.width : from.x;
+    const endX = forward ? to.x : to.x + to.width;
     const startY = from.y + from.height / 2;
     const endY = to.y + to.height / 2;
-    const outX = startX + LANE_GAP / 2;
-    const inX = endX - LANE_GAP / 2;
+    const outX = exit;
+    const inX = entry;
 
     return {
       ...edge,
       segments: [
-        span(startX, startY, outX - startX, LINE),
+        span(Math.min(startX, outX), startY, Math.abs(outX - startX), LINE),
         span(outX - LINE / 2, Math.min(startY, lane), LINE, Math.abs(lane - startY)),
         span(Math.min(outX, inX), lane, Math.abs(inX - outX), LINE),
         span(inX - LINE / 2, Math.min(endY, lane), LINE, Math.abs(lane - endY)),
-        span(inX, endY, endX - inX, LINE),
+        span(Math.min(inX, endX), endY, Math.abs(endX - inX), LINE),
       ],
-      arrowAt: edge.arrow ? { x: endX, y: endY, direction: "right" } : null,
+      arrowAt: edge.arrow ? { x: endX, y: endY, direction: forward ? "right" : "left" } : null,
       labelAt: placeLabel(edge, (outX + inX) / 2, lane),
     };
   }
 
-  const startY = from.y + from.height;
-  const endY = to.y;
+  const forward = to.y >= from.y;
+  const startY = forward ? from.y + from.height : from.y;
+  const endY = forward ? to.y : to.y + to.height;
   const startX = from.x + from.width / 2;
   const endX = to.x + to.width / 2;
-  const outY = startY + LANE_GAP / 2;
-  const inY = endY - LANE_GAP / 2;
+  const outY = exit;
+  const inY = entry;
 
   return {
     ...edge,
     segments: [
-      span(startX - LINE / 2, startY, LINE, outY - startY),
+      span(startX - LINE / 2, Math.min(startY, outY), LINE, Math.abs(outY - startY)),
       span(Math.min(startX, lane), outY, Math.abs(lane - startX), LINE),
       span(lane - LINE / 2, Math.min(outY, inY), LINE, Math.abs(inY - outY)),
       span(Math.min(lane, endX), inY, Math.abs(endX - lane), LINE),
-      span(endX - LINE / 2, inY, LINE, endY - inY),
+      span(endX - LINE / 2, Math.min(inY, endY), LINE, Math.abs(endY - inY)),
     ],
-    arrowAt: edge.arrow ? { x: endX, y: endY, direction: "down" } : null,
+    arrowAt: edge.arrow ? { x: endX, y: endY, direction: forward ? "down" : "up" } : null,
     labelAt: placeLabel(edge, lane, (outY + inY) / 2),
   };
 }
