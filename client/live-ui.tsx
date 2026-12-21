@@ -16,6 +16,7 @@ import {
 import type { Action, Diagnostic, Value } from "../shared/core/types";
 import type { GenUiBlockData, GenUiTextData } from "../shared/rpc";
 import { useAudioLoader, useImageLoader, useLoadedData, useTextLoader, type FileScope } from "./loaders";
+import { appTitle } from "../shared/logic/app-title";
 import { composeReply } from "../shared/logic/reply";
 import { RenderNodes } from "./render";
 import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
@@ -393,15 +394,12 @@ export function AppBlockView({
         {webSupported ? (
           <View ref={containerRef} style={{ width: "100%", minHeight: height }} />
         ) : (
-          <View style={{ gap: 6 }}>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-              Interactive HTML app (open on desktop or web to run):
+          <View style={{ gap: 4 }}>
+            <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>
+              {appTitle(html)}
             </Text>
-            <Text
-              selectable
-              style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 11.5 }}
-            >
-              {html}
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+              Open on desktop to run this app.
             </Text>
           </View>
         )}
