@@ -4,7 +4,7 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { PluginButtonContentProps, PluginButtonRegistration } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { composeReply } from "../shared/logic/reply";
 import { clearQueue, knownQueueAgents, queueOf, setQueued, subscribeQueues, useReplyQueue } from "./reply-queue";
 import { useTypography } from "./runtime";
@@ -84,14 +84,16 @@ function QueuePopover({
   return (
     <TypographyProvider value={typography}>
       <View style={{ gap: 8, padding: 12, maxWidth: 420 }}>
+      <ScrollView style={{ maxHeight: 240 }} contentContainerStyle={{ gap: 8 }}>
       {queue.map((item) => (
         <View key={item.id} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
           <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{item.text}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Remove" onPress={() => setQueued(agentId, item.id, null)}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Remove" hitSlop={10} onPress={() => setQueued(agentId, item.id, null)}>
             <Icon name="Trash2" size={13} color={theme.colors.foregroundMuted} />
           </Pressable>
         </View>
       ))}
+      </ScrollView>
       <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
         <Pressable
           accessibilityRole="button"

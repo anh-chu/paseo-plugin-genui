@@ -220,7 +220,7 @@ export function KeyValue({ props }: { props: Props }) {
             borderTopColor: theme.colors.border,
           }}
         >
-          <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12.5, flexShrink: 0 }}>
+          <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12.5, flexShrink: 1, maxWidth: "45%" }}>
             {k}
           </RNText>
           {isNode(v) ? (

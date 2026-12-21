@@ -653,12 +653,14 @@ export function Calendar({ props }: { props: Props }) {
         </Text>
         <View style={{ flexDirection: "row", gap: 6 }}>
           <Pressable
+            hitSlop={10}
             onPress={() => setMonth((m) => addMonths(m, -1))}
             style={{ padding: 4, borderRadius: 4, backgroundColor: theme.colors.surface1 }}
           >
             <Icon name="ChevronLeft" size={14} color={theme.colors.foreground} />
           </Pressable>
           <Pressable
+            hitSlop={10}
             onPress={() => setMonth((m) => addMonths(m, 1))}
             style={{ padding: 4, borderRadius: 4, backgroundColor: theme.colors.surface1 }}
           >

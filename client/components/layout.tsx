@@ -244,7 +244,7 @@ export function Carousel({ props }: { props: Props }) {
   const { compact } = useUiRuntime();
   const children = nodes(props.children);
   return (
-    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
+    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator style={{ width: "100%", minWidth: 0 }}>
       <View style={{ flexDirection: "row", gap: 12, paddingVertical: 2 }}>
         {children.map((child, idx) => (
           <View key={`${child.key}:${idx}`} style={{ width: compact ? 260 : 320 }}>

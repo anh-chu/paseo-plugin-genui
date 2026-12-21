@@ -414,7 +414,7 @@ export function Plan({ props }: { props: Props }) {
           </View>
         );
       })}
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
           {total.total ? `Estimated total: ${formatQuantity(total.total)}` : `${checked.filter(Boolean).length} steps selected`}
         </Text>
@@ -485,6 +485,7 @@ export function Decision({ props }: { props: Props }) {
               >
                 <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{c.name}</Text>
                 <Pressable
+                  hitSlop={10}
                   onPress={() =>
                     setWeights((prev) =>
                       prev.map((val, i) => (i === cIdx ? nudgeWeight(val, -1, step, maxW) : val)),
@@ -497,6 +498,7 @@ export function Decision({ props }: { props: Props }) {
                   {round(w, 2)}
                 </Text>
                 <Pressable
+                  hitSlop={10}
                   onPress={() =>
                     setWeights((prev) =>
                       prev.map((val, i) => (i === cIdx ? nudgeWeight(val, 1, step, maxW) : val)),
@@ -587,20 +589,20 @@ export function Estimate({ props }: { props: Props }) {
 
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <View style={{ flex: 1, minWidth: 96, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>P50 (Expected)</Text>
           <Text style={{ color: theme.colors.foreground, fontSize: 16, fontWeight: "700" }}>
             {formatWithUnit(totals.p50, unit)}
           </Text>
         </View>
-        <View style={{ flex: 1, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+        <View style={{ flex: 1, minWidth: 96, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>P80</Text>
           <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: "700" }}>
             {formatWithUnit(totals.p80, unit)}
           </Text>
         </View>
-        <View style={{ flex: 1, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
+        <View style={{ flex: 1, minWidth: 96, padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>P90 (Safe)</Text>
           <Text style={{ color: theme.colors.statusWarning, fontSize: 16, fontWeight: "700" }}>
             {formatWithUnit(totals.p90, unit)}
@@ -649,7 +651,7 @@ export function Board({ props }: { props: Props }) {
   const board = parsed.value;
 
   return (
-    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={!compact} style={{ width: "100%", minWidth: 0 }}>
+    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator style={{ width: "100%", minWidth: 0 }}>
       <View style={{ flexDirection: "row", gap: 10 }}>
         {board.columns.map((col) => (
           <View
@@ -821,8 +823,8 @@ export function Status({ props }: { props: Props }) {
               gap: 3,
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flexShrink: 1 }}>
                 {item.name}
               </Text>
               <Text style={{ color, fontSize: 11.5, fontWeight: "600" }}>
