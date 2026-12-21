@@ -17,6 +17,7 @@ import {
 } from "../../shared/diagram/layout";
 import { parseSequence, type ArrowHead } from "../../shared/diagram/sequence";
 import { fitRowZoom, zoomIn, zoomOut } from "../../shared/diagram/zoom";
+import { arrowheadStyle } from "../../shared/diagram/arrowhead";
 import { detailFor, parseDetails, type DiagramDetail } from "../../shared/logic/explain-logic";
 import { isNode, text, type Props } from "../../shared/logic/values";
 import { MarkdownText } from "../markdown";
@@ -411,12 +412,7 @@ function EdgeView({ edge, theme, part }: { edge: LaidOutEdge; theme: PluginTheme
         <View
           style={{
             position: "absolute",
-            left: edge.arrowAt.x - ARROW,
-            top: edge.arrowAt.y - ARROW,
-            width: ARROW * 2,
-            height: ARROW * 2,
-            borderRadius: ARROW,
-            backgroundColor: color,
+            ...arrowheadStyle(edge.arrowAt, color, ARROW),
           }}
         />
       ) : null}
