@@ -1,8 +1,9 @@
-import { Icon, TextInput } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/react-native";
 import { ScrollView } from "../host-scroll";
 import { InlineMarkdown } from "../markdown";
 import React, { useContext, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../typography";
 import { formMessage } from "../../shared/core/form";
 import type { Action, Scalar, UiNode, Value } from "../../shared/core/types";
 import {
@@ -46,7 +47,7 @@ import { useItemFeedback } from "./feedback";
 import { LoadedImageView } from "./content";
 
 function FieldLabel({ label, value }: { label: string | null; value?: string }) {
-  const { theme } = useUiRuntime();
+  const { theme, monoFont } = useUiRuntime();
   if (!label && !value) return null;
   return (
     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -56,7 +57,7 @@ function FieldLabel({ label, value }: { label: string | null; value?: string }) 
         <View />
       )}
       {value !== undefined ? (
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: monoFont }}>
           {value}
         </Text>
       ) : null}
@@ -160,7 +161,7 @@ export function Slider({ props }: { props: Props }) {
 }
 
 export function Stepper({ props }: { props: Props }) {
-  const { theme, setValue } = useUiRuntime();
+  const { theme, monoFont, setValue } = useUiRuntime();
   const binding = isBinding(props.value) ? props.value : null;
   if (!binding) return <ErrorLine message="Stepper expects a $state binding" />;
   const range = stepRange(props.min, props.max, props.step);
@@ -198,7 +199,7 @@ export function Stepper({ props }: { props: Props }) {
             color: theme.colors.foreground,
             fontSize: 13.5,
             fontWeight: "600",
-            fontFamily: "monospace",
+            fontFamily: monoFont,
           }}
         >
           {formatNumber(current)}

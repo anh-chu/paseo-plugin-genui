@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useState } from "react";
-import { Platform, Pressable, Text, View, type TextStyle } from "react-native";
+import { Platform, Pressable, View, type TextStyle } from "react-native";
+import { Text } from "../typography";
 import { formatShare, pieSlices, radarPoint } from "../../shared/logic/chartMath";
 import {
   bands,

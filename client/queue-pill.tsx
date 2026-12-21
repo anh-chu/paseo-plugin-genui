@@ -4,9 +4,11 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { PluginButtonContentProps, PluginButtonRegistration } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { composeReply } from "../shared/logic/reply";
 import { clearQueue, knownQueueAgents, queueOf, setQueued, subscribeQueues, useReplyQueue } from "./reply-queue";
+import { useTypography } from "./runtime";
+import { Text, TypographyProvider } from "./typography";
 
 export function registerQueuePills(client: PluginClientContext): () => void {
   const pills = new Map<string, PluginButtonRegistration>();
@@ -69,16 +71,19 @@ export function registerQueuePills(client: PluginClientContext): () => void {
 
 function QueuePopover({
   theme,
+  layout,
   close,
   send,
   ...context
 }: PluginButtonContentProps & { send(text: string): Promise<void> }) {
   const agentId = context.context === "agent" ? context.agentId : null;
   const queue = useReplyQueue(agentId);
+  const typography = useTypography(theme, layout.platform);
   if (agentId === null) return null;
 
   return (
-    <View style={{ gap: 8, padding: 12, maxWidth: 420 }}>
+    <TypographyProvider value={typography}>
+      <View style={{ gap: 8, padding: 12, maxWidth: 420 }}>
       {queue.map((item) => (
         <View key={item.id} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
           <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>{item.text}</Text>
@@ -118,6 +123,7 @@ function QueuePopover({
           <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>Clear</Text>
         </Pressable>
       </View>
-    </View>
+      </View>
+    </TypographyProvider>
   );
 }

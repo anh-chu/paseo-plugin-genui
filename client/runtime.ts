@@ -1,9 +1,10 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { Action, Value } from "../shared/core/types";
+import { DEFAULT_MONO_FONT, resolveTypography, type HostTypography } from "../shared/logic/font";
 import type { Tone } from "../shared/logic/values";
 import type { QueuedReply } from "./reply-queue";
-import { readStorage, writeStorage } from "./web";
+import { readStorage, subscribeHostSettingsWeb, writeStorage } from "./web";
 
 export type ImageUrl =
   | { readonly ok: true; readonly url: string; readonly width?: number; readonly height?: number }
@@ -34,6 +35,8 @@ export interface UiRuntime {
   agentId: string | null;
   blockKey: string | null;
   theme: PluginTheme;
+  monoFont: string;
+  typography: HostTypography;
   compact: boolean;
   platform: "ios" | "android" | "web";
 }
@@ -56,6 +59,43 @@ export interface ButtonNote {
 
 export const ButtonNoteContext = createContext<ButtonNote | null>(null);
 
+export function useOptionalMonoFont(override?: string): string {
+  const runtime = useContext(UiRuntimeContext);
+  return override ?? runtime?.monoFont ?? DEFAULT_MONO_FONT;
+}
+
+function sameTypography(a: HostTypography, b: HostTypography): boolean {
+  return (
+    a.uiFont === b.uiFont &&
+    a.monoFont === b.monoFont &&
+    a.contentFontSize === b.contentFontSize &&
+    a.codeFontSize === b.codeFontSize
+  );
+}
+
+export function useTypography(theme: PluginTheme, platform: "ios" | "android" | "web"): HostTypography {
+  const compute = useCallback(
+    () => resolveTypography({ theme, platform, readSetting: readStorage }),
+    [theme, platform],
+  );
+  const [typography, setTypography] = useState<HostTypography>(compute);
+
+  useEffect(() => {
+    const sync = () => {
+      const next = compute();
+      setTypography((prev) => (sameTypography(prev, next) ? prev : next));
+    };
+    sync();
+    if (platform !== "web") return;
+    return subscribeHostSettingsWeb(sync);
+  }, [compute, platform]);
+
+  return typography;
+}
+
+export function useMonoFont(theme: PluginTheme, platform: "ios" | "android" | "web"): string {
+  return useTypography(theme, platform).monoFont;
+}
 export const CardDepthContext = createContext(0);
 export const InTableContext = createContext(false);
 

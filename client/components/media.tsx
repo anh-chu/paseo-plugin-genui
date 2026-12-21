@@ -1,7 +1,8 @@
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Image as RNImage, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image as RNImage, type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../typography";
 import { fitView, project, tileZoom, toScreen, visibleTiles, zoomAround } from "../../shared/logic/mapMath";
 import { hotspotPoints, imageRef } from "../../shared/logic/references-model";
 import { asRecord, finiteNumber, list, optionalText, text, type Props } from "../../shared/logic/values";
