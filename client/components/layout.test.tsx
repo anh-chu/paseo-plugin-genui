@@ -35,10 +35,10 @@ const { compile, evaluate, initialState } = await import("../../shared/core");
 const { registerRenderers, RenderNode } = await import("../node-renderer");
 const { propsKey, usePersistedState, UiRuntimeContext } = await import("../runtime");
 const { readStorage } = await import("../web");
-const { List } = await import("./content");
+const { Callout, List } = await import("./content");
 const { Tabs } = await import("./layout");
 
-registerRenderers({ List, Tabs } as never, () => null);
+registerRenderers({ Callout, List, Tabs } as never, () => null);
 
 let blockCount = 0;
 let blockKey = "";
@@ -145,6 +145,31 @@ describe("Tabs", () => {
     expect(texts(renderer)).not.toContain("Only in the second tab");
     const firstNotes = JSON.parse(readStorage(`${blockKey}:local:feedback:list:${propsKey(firstItems)}`) ?? "{}");
     expect(firstNotes).toEqual({ 0: { comment: "Only in the first tab" } });
+  });
+});
+
+describe("selectable text", () => {
+  function selectable(spec: string, label: string): unknown {
+    const { program } = compile(spec);
+    const { roots } = evaluate(program!, initialState(program!));
+    const renderer = render(<RenderNode node={roots[0]!} />);
+    // The outermost Text: inline Markdown nests its spans inside it.
+    const [outer] = renderer.root.findAll(
+      (node) => (node.type as unknown) === "Text" && node.findAll((child) => child.children.includes(label)).length > 0,
+    );
+    return outer!.props.selectable;
+  }
+
+  it.each(["Title", "Detail", "Value"])("lets a List row's %s be selected", (label) => {
+    expect(selectable(`List([{title: "Title", detail: "Detail", value: "Value"}])`, label)).toBe(true);
+  });
+
+  it.each(["Title", "Detail", "Value"])("leaves the %s of a List row with an action to the press", (label) => {
+    expect(selectable(`List([{title: "Title", detail: "Detail", value: "Value", action: Send("Go")}])`, label)).toBe(false);
+  });
+
+  it("lets a Callout's title be selected", () => {
+    expect(selectable(`Callout("Body", title: "Heads up")`, "Heads up")).toBe(true);
   });
 });
 
