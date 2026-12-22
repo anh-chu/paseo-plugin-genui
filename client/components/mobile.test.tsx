@@ -35,7 +35,7 @@ vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: () => undefined }))
 
 const { UiRuntimeContext } = await import("../runtime");
 const { Calendar } = await import("./data");
-const { Select } = await import("./inputs");
+const { FollowUps, Select } = await import("./inputs");
 const { monthAgenda, parseEvents } = await import("../../shared/logic/explain-logic");
 
 const setValue = vi.fn();
@@ -101,5 +101,19 @@ describe("Select", () => {
     expect(select.props.value).toBe("1");
     act(() => select.props.onChange({ target: { value: "0" } }));
     expect(setValue).toHaveBeenLastCalledWith("x", "a");
+  });
+});
+
+describe("FollowUps", () => {
+  it("caps each prompt at the row width without stretching short prompts", () => {
+    const prompts = ["Show details", "Compare the available options in detail. ".repeat(6).trim()];
+    const r = render(<FollowUps props={{ prompts }} />, { compact: false, platform: "web" });
+    const buttons = r.root.findAllByType("Pressable" as never);
+    expect(texts(r)).toEqual(prompts);
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      expect(button.props.style.maxWidth).toBe("100%");
+      expect(button.props.style.width).toBeUndefined();
+    }
   });
 });

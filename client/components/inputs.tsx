@@ -1163,6 +1163,7 @@ export function FollowUps({ props }: { props: Props }) {
               void run(attached.actions);
             }}
           style={{
+            maxWidth: "100%",
             paddingHorizontal: 10,
             paddingVertical: 6,
             borderRadius: 999,
