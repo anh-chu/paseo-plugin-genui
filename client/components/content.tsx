@@ -48,7 +48,7 @@ export function Callout({ props }: { props: Props }) {
       )}
       <View style={{ flex: 1, gap: 4 }}>
         {title ? (
-          <RNText style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
+          <RNText selectable style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
             {title}
           </RNText>
         ) : null}
@@ -538,6 +538,8 @@ export function List({ props }: { props: Props }) {
         const original = { title: item.title, detail: item.detail ?? "" };
         const shown = feedback.fields(idx, original);
         const controls = feedback.controls(idx, `"${item.title}"`, original);
+        // Selectable text can take the press from a row that runs an action.
+        const selectable = item.actions.length === 0;
         const rowContent = (
           <View
             style={{
@@ -556,11 +558,11 @@ export function List({ props }: { props: Props }) {
                 <PaseoIcon name={iconName} size={15} color={toneColor(theme, t)} />
               ) : null}
               <View style={{ flex: 1, gap: 2 }}>
-                <RNText style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
+                <RNText selectable={selectable} style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
                   {shown.title}
                 </RNText>
                 {shown.detail ? (
-                  <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                  <RNText selectable={selectable} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
                     <InlineMarkdown text={shown.detail} theme={theme} />
                   </RNText>
                 ) : null}
@@ -570,7 +572,7 @@ export function List({ props }: { props: Props }) {
               isNode(item.value) ? (
                 <RenderNode node={item.value} />
               ) : (
-                <RNText style={{ color: toneColor(theme, t), fontSize: 12.5, fontWeight: "500" }}>
+                <RNText selectable={selectable} style={{ color: toneColor(theme, t), fontSize: 12.5, fontWeight: "500" }}>
                   {text(item.value)}
                 </RNText>
               )
