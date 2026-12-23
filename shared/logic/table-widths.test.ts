@@ -44,7 +44,47 @@ describe("columnWeights", () => {
 
     const badge = { kind: "node", type: "Badge", key: "b1", props: { text: "ok" } };
     const topLevel = columnWeights(["A", "B"], [[[badge, "hi"], "abcd"]]);
-    expect(topLevel[0]).toBe(11);
+    expect(topLevel[0]).toBe(8);
+
+    const icon = { kind: "node", type: "Icon", key: "i1", props: { name: "check" } };
+    const withIcon = columnWeights(["A", "B"], [[[icon, "hi"], "abcd"]]);
+    expect(withIcon[0]).toBe(11);
+  });
+
+  it("measures Badge text and East Asian wide characters instead of hardcoding node width", () => {
+    const shortBadge = { kind: "node", type: "Badge", key: "b1", props: { text: "无" } };
+    const longBadge = {
+      kind: "node",
+      type: "Badge",
+      key: "b2",
+      props: { text: "待确认 (包含较长的中英文说明 details)" },
+    };
+    const w = columnWeights(
+      ["检测状态", "备注说明", "标签"],
+      [
+        ["ok", shortBadge, "alpha-group-1"],
+        ["ok", longBadge, "alpha-group-1"],
+      ],
+    );
+    expect(w[0]).toBe(8);
+    expect(w[1]!).toBeGreaterThan(w[2]!);
+  });
+
+  it("falls back to width 4 for an empty Badge", () => {
+    const emptyBadge = { kind: "node", type: "Badge", key: "b1", props: { text: "" } };
+    const w = columnWeights(["A", "B"], [[emptyBadge, "abcd"]]);
+    expect(w[0]).toBe(4);
+  });
+
+  it("measures raw literal Markdown syntax in Badge text", () => {
+    const linkBadge = {
+      kind: "node",
+      type: "Badge",
+      key: "b1",
+      props: { text: "[x](https://example.com)" },
+    };
+    const w = columnWeights(["Badge", "Notes"], [[linkBadge, "x".repeat(30)]]);
+    expect(w[0]).toBe("[x](https://example.com)".length + 3);
   });
 
   it("parses complete cells before splitting lines so multiline code spans keep literal length", () => {

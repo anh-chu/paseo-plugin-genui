@@ -10,22 +10,57 @@ import { asRecord, isNode, text } from "./values";
  */
 export const COL_MIN = 96;
 const COL_RATIO_MAX = 3;
+const NODE_DEFAULT_WIDTH = 8;
+const BADGE_CHROME = 3;
+
+function isWideCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    (cp >= 0x2e80 && cp <= 0x303e) ||
+    (cp >= 0x3040 && cp <= 0x33ff) ||
+    (cp >= 0x3400 && cp <= 0x4dbf) ||
+    (cp >= 0x4e00 && cp <= 0x9fff) ||
+    (cp >= 0xa960 && cp <= 0xa97f) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe30 && cp <= 0xfe6f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x20000 && cp <= 0x3fffd)
+  );
+}
+
+function displayWidth(value: string): number {
+  let width = 0;
+  for (const ch of value) {
+    width += isWideCodePoint(ch.codePointAt(0)!) ? 2 : 1;
+  }
+  return width;
+}
+
 function visibleMaxLineLength(value: string): number {
   let max = 0;
   let current = 0;
   for (const span of parseInline(value)) {
     const lines = span.text.split("\n");
-    current += lines[0]!.length;
+    current += displayWidth(lines[0]!);
     for (let i = 1; i < lines.length; i += 1) {
       if (current > max) max = current;
-      current = lines[i]!.length;
+      current = displayWidth(lines[i]!);
     }
   }
   return Math.max(max, current);
 }
 function partLength(value: unknown): number {
-  if (isNode(value as never)) return 8;
-  return visibleMaxLineLength(text(value as never));
+  if (isNode(value)) {
+    if (value.type === "Badge") {
+      // Badge renders literal plain text, not InlineMarkdown.
+      const labelWidth = Math.max(0, ...text(value.props.text).split("\n").map(displayWidth));
+      return labelWidth > 0 ? labelWidth + BADGE_CHROME : 4;
+    }
+    return NODE_DEFAULT_WIDTH;
+  }
+  return visibleMaxLineLength(text(value));
 }
 function cellLength(value: unknown): number {
   if (Array.isArray(value)) {
@@ -53,7 +88,7 @@ export function columnWeights(columns: string[], rows: readonly unknown[]): numb
     // The first column usually names the row: size it by its longest cell so labels stay on one line.
     const body = i === 0 && lengths.length ? Math.max(...lengths) : mean;
     // Headers may wrap, so only their longest word sets a floor (a long header over short values stays narrow).
-    const headerWord = Math.max(0, ...col.split(/\s+/).map((w) => w.length));
+    const headerWord = Math.max(0, ...col.split(/\s+/).map(displayWidth));
     return Math.max(4, headerWord, body);
   });
   const floor = Math.min(...raw);
