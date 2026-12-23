@@ -2,8 +2,9 @@ import { Icon as PaseoIcon, Modal, copyText, useToast } from "@getpaseo/plugin/c
 import { ImageLightbox } from "./image-lightbox";
 import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useContext, useEffect, useState } from "react";
-import { Image as RNImage, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Text as RNText } from "../typography";
+import { Image as RNImage, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Text as RNText, useTypographyContext } from "../typography";
+import { scaleFontSize, scaleLineHeight } from "../../shared/logic/font";
 import { keyValuePairs } from "../../shared/logic/content-model";
 import { parseListRows } from "../../shared/logic/explain-logic";
 import { resolveIconName } from "../../shared/logic/icons";
@@ -158,28 +159,47 @@ export function Metric({ props }: { props: Props }) {
 
 export function Badge({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
+  const { bodyScale } = useTypographyContext();
+  const { fontScale } = useWindowDimensions();
   const inTable = useContext(InTableContext);
   const label = text(props.text);
   const t = tone(props.tone);
   const color = t === "neutral" ? theme.colors.foregroundMuted : toneColor(theme, t);
+  const effectiveFontScale = Platform.OS === "web" || !Number.isFinite(fontScale) || fontScale <= 0 ? 1 : fontScale;
+  const scaledFont = scaleFontSize(11.5, bodyScale);
+  const scaledLine = scaleLineHeight(16, bodyScale, scaledFont) * effectiveFontScale;
+  const dotTop = Math.max(0, (scaledLine - 6) / 2);
 
   return (
     <View
       style={{
         alignSelf: "flex-start",
+        maxWidth: "100%",
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: "flex-start",
         gap: 5,
         paddingHorizontal: inTable ? 6 : 8,
         paddingVertical: 2,
-        borderRadius: 999,
+        // Cap radius near half a single-line height so wrapped badges become rounded rects instead of text-clipping circles.
+        borderRadius: 10,
         backgroundColor: theme.colors.surface2,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: t === "neutral" ? theme.colors.border : color,
       }}
     >
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-      <RNText style={{ color, fontSize: 11.5, fontWeight: "500" }}>{label}</RNText>
+      <View
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: 3,
+          marginTop: dotTop,
+          flexShrink: 0,
+          backgroundColor: color,
+        }}
+      />
+      <RNText style={{ color, fontSize: 11.5, lineHeight: 16, fontWeight: "500", flexShrink: 1 }}>
+        {label}
+      </RNText>
     </View>
   );
 }
