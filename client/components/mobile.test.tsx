@@ -34,7 +34,7 @@ vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: () => undefined }))
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { UiRuntimeContext } = await import("../runtime");
-const { Calendar } = await import("./data");
+const { Calendar, Chart } = await import("./data");
 const { Select } = await import("./inputs");
 const { monthAgenda, parseEvents } = await import("../../shared/logic/explain-logic");
 
@@ -101,5 +101,34 @@ describe("Select", () => {
     expect(select.props.value).toBe("1");
     act(() => select.props.onChange({ target: { value: "0" } }));
     expect(setValue).toHaveBeenLastCalledWith("x", "a");
+  });
+});
+
+describe("Chart series colors", () => {
+  // The mock theme returns the same color for every token, including accent and success.
+  function barColors(series: Record<string, unknown>, compact: boolean) {
+    const r = render(<Chart props={{ type: "bar", labels: ["A"], series } as never} />, { compact, platform: "ios" });
+    const views = r.root.findAll((n) => (n.type as unknown) === "View").map((n) => n.props.style);
+    return {
+      dots: views.filter((s) => s?.width === 8).map((s) => s.backgroundColor),
+      bars: views.filter((s) => s?.height === "100%").map((s) => s.backgroundColor),
+    };
+  }
+
+  it("distinguishes default series and matches their legend dots on compact screens", () => {
+    const { dots, bars } = barColors({ A: [1], B: { values: [2] }, C: { values: [3], tone: "good" } }, true);
+    expect(bars).toEqual(["#60A5FA", "#FB923C", "#000"]);
+    expect(dots).toEqual(bars);
+  });
+
+  it("keeps single series themed and varies shades and tints after the ten base colors", () => {
+    expect(barColors({ A: [1] }, false).bars).toEqual(["#000"]);
+    const series = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [i, [i]]));
+    const { bars, dots } = barColors(series, false);
+    expect(dots).toEqual(bars);
+    expect(new Set(bars.map((c) => c.toLowerCase())).size).toBe(100);
+    expect(bars[10]).toBe("#4b81c4");
+    expect(bars[20]).toBe("#82b8fb");
+    expect(bars[30]).toBe("#5897e5");
   });
 });

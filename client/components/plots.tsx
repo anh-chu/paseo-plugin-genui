@@ -27,7 +27,7 @@ function usePlotRuntime() {
 
 interface ChartProps {
   labels: string[];
-  series: { name: string; values: (number | null)[]; tone: Tone }[];
+  series: { name: string; values: (number | null)[]; color: string }[];
   unit: string;
 }
 
@@ -143,7 +143,7 @@ function Readout({ labels, series, unit, index, compare }: ChartProps & { index:
           const value = s.values[index];
           return (
             <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: toneColor(theme, s.tone) }} />
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: s.color }} />
               <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize, flexShrink: 1 }}>
                 {s.name}
               </Text>
@@ -171,7 +171,7 @@ export function Cartesian({ kind, labels, series, unit, stacked }: ChartProps & 
   const size = end - start;
   const current = Math.min(end - 1, Math.max(start, cursor));
   const i = current - start;
-  const colors = useMemo(() => series.map((s) => toneColor(theme, s.tone)), [series, theme]);
+  const colors = useMemo(() => series.map((s) => s.color), [series]);
   const gutter = Math.min(width * 0.32, Math.ceil(fontSize * 5.2));
   const w = Math.max(1, width - gutter - 22);
   const model = useMemo(
@@ -343,7 +343,7 @@ export function Radar({ series, labels, unit }: ChartProps) {
         max = Math.max(max, v);
       }
   series.forEach((s) => {
-    const color = toneColor(theme, s.tone);
+    const color = s.color;
     const points = labels.map((_, i) => (s.values[i] == null ? null : p(i, (s.values[i]! - min) / (max - min || 1))));
     points.forEach((a, i) => {
       const b = points[(i + 1) % n];

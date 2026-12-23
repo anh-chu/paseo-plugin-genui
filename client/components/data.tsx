@@ -1,3 +1,4 @@
+import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/react-native";
 import { ScrollView } from "../host-scroll";
 import { InlineMarkdown } from "../markdown";
@@ -156,50 +157,53 @@ export function Table({ props }: { props: Props }) {
   );
 }
 
-interface ParsedSeries {
-  name: string;
-  values: (number | null)[];
-  tone: Tone;
+// Theme accent and success can be nearly identical, so give comparisons their own palette.
+const SERIES_COLORS = [
+  "#60A5FA", "#FB923C", "#34D399", "#A78BFA", "#FB7185",
+  "#22D3EE", "#FACC15", "#F472B6", "#94A3B8", "#D6A376",
+];
+
+function seriesColor(index: number): string {
+  const base = SERIES_COLORS[index % SERIES_COLORS.length];
+  const round = Math.floor(index / SERIES_COLORS.length);
+  if (round === 0) return base;
+
+  // Pair a darker pass with a lighter one. A golden-ratio step spreads successive pairs
+  // across the range. Cap the mix at 35% to keep the base hue recognizable.
+  const pair = Math.ceil(round / 2);
+  const mix = ((pair * 0.61803398875) % 1) * 0.35;
+  const target = round % 2 === 1 ? 0 : 255;
+  return base.replace(/[0-9A-F]{2}/gi, (hex) => {
+    const channel = parseInt(hex, 16);
+    return Math.round(channel + (target - channel) * mix).toString(16).padStart(2, "0");
+  });
 }
 
-function parseChartSeries(raw: unknown): ParsedSeries[] {
+function parseChartSeries(raw: unknown, theme: PluginTheme) {
   if (Array.isArray(raw)) {
-    return [
-      {
-        name: "Value",
-        values: raw.map((v) => finiteNumber(v)),
-        tone: "info",
-      },
-    ];
+    return [{ name: "Value", values: raw.map((v) => finiteNumber(v)), color: theme.colors.accent }];
   }
-  if (isObject(raw)) {
-    const tones: Tone[] = ["info", "good", "warn", "bad", "neutral"];
-    return Object.entries(raw).map(([name, entry], idx) => {
-      if (Array.isArray(entry)) {
-        return {
-          name,
-          values: entry.map((v) => finiteNumber(v)),
-          tone: tones[idx % tones.length]!,
-        };
-      }
-      if (isObject(entry) && Array.isArray(entry.values)) {
-        return {
-          name,
-          values: entry.values.map((v) => finiteNumber(v)),
-          tone: entry.tone == null ? tones[idx % tones.length]! : tone(entry.tone as never),
-        };
-      }
-      return { name, values: [], tone: tones[idx % tones.length]! };
-    });
-  }
-  return [];
+  if (!isObject(raw)) return [];
+
+  const entries = Object.entries(raw);
+  return entries.map(([name, entry], idx) => {
+    const spec = isObject(entry) && Array.isArray(entry.values) ? entry : undefined;
+    const values = Array.isArray(entry) ? entry : spec?.values;
+    // Single series keep the theme accent. Explicit tones take precedence in every chart.
+    const fallback = entries.length === 1 ? theme.colors.accent : seriesColor(idx);
+    return {
+      name,
+      values: Array.isArray(values) ? values.map((v) => finiteNumber(v)) : [],
+      color: spec?.tone == null ? fallback : toneColor(theme, tone(spec.tone as never)),
+    };
+  });
 }
 
 export function Chart({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
   const chartType = text(props.type) || "bar";
   const labels = useMemo(() => list(props.labels).map((l) => text(l)), [props.labels]);
-  const series = useMemo(() => parseChartSeries(props.series), [props.series]);
+  const series = useMemo(() => parseChartSeries(props.series, theme), [props.series, theme]);
   const unit = optionalText(props.unit) ?? "";
   const fmtVal = (v: number) => `${numberLabel(v)} ${unit}`.trim();
 
@@ -234,7 +238,7 @@ export function Chart({ props }: { props: Props }) {
                 borderRadius: 3,
                 alignSelf: "center",
                 width: `${s.width * 100}%`,
-                backgroundColor: toneColor(theme, series[0].tone),
+                backgroundColor: series[0].color,
               }}
             />
           </View>
@@ -309,7 +313,7 @@ export function Chart({ props }: { props: Props }) {
                   width: 8,
                   height: 8,
                   borderRadius: 4,
-                  backgroundColor: toneColor(theme, s.tone),
+                  backgroundColor: s.color,
                 }}
               />
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{s.name}</Text>
@@ -349,7 +353,7 @@ export function Chart({ props }: { props: Props }) {
                       style={{
                         width: `${pct}%`,
                         height: "100%",
-                        backgroundColor: toneColor(theme, s.tone),
+                        backgroundColor: s.color,
                         borderRadius: 4,
                       }}
                     />
