@@ -84,7 +84,8 @@ export default function contribute(server: PluginServerContext) {
     preferences = state.values;
     setExtraLoadFolders(parseFolders(preferences.extraFolders));
   }
-  const initialSettings = settings.read().then(applySettings);
+  // A failed first read leaves the defaults in place until the next settings update.
+  const initialSettings = settings.read().then(applySettings, () => undefined);
   const unsubscribeSettings = settings.subscribe(applySettings);
 
   async function imageLimitBytes() {

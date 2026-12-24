@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import contribute from "../index.server";
-import { loadImageRpc, webImageRpc } from "../shared/rpc";
+import { galleryImageRpc, loadImageRpc, webImageRpc } from "../shared/rpc";
 import { genuiSettings } from "../shared/settings";
 import { agentStorageDir, loadGalleryImage, type LoadedImage } from "./data-source";
 import { safeGet } from "./web/net";
@@ -13,18 +13,20 @@ vi.mock("./web/net", () => ({ safeGet: vi.fn() }));
 const MiB = 1024 * 1024;
 
 // Run the registered RPCs with a host that can change settings without restarting.
-function host(maxImageMiB?: number) {
+function host({ maxImageMiB, failInitialRead }: { maxImageMiB?: number; failInitialRead?: boolean } = {}) {
   const state = (limit?: number) => ({
     status: "ready" as const,
     values: genuiSettings.schema.parse({ maxImageMiB: limit }),
   });
   let current = state(maxImageMiB);
+  const read = vi.fn(async () => current);
+  if (failInitialRead) read.mockRejectedValueOnce(new Error("settings unavailable"));
   let notify: (next: typeof current) => void;
   type Handler = (input: Record<string, string>, context: object) => Promise<LoadedImage>;
   const handlers = new Map<string, Handler>();
   contribute({
     registerSettings: () => ({
-      read: async () => current,
+      read,
       subscribe: (fn: typeof notify) => {
         notify = fn;
         return () => {};
@@ -38,6 +40,7 @@ function host(maxImageMiB?: number) {
   return {
     load: (agentId: string) =>
       handlers.get(loadImageRpc.name)!({ agentId, path: "$BB_THREAD_STORAGE/test.svg" }, { paseo }),
+    gallery: () => handlers.get(galleryImageRpc.name)!({ path: "images/bell.svg" }, {}),
     web: (url: string) => handlers.get(webImageRpc.name)!({ url }, {}),
     change(limit: number) {
       current = state(limit);
@@ -47,6 +50,10 @@ function host(maxImageMiB?: number) {
 }
 
 describe("maximum image size", () => {
+  beforeEach(() => {
+    vi.mocked(safeGet).mockReset();
+  });
+
   it("keeps the default for existing hosts and accepts only whole MiB from 1 to 64", () => {
     const { schema } = genuiSettings;
     expect(schema.parse({ webLookups: false }).maxImageMiB).toBe(5);
@@ -59,7 +66,7 @@ describe("maximum image size", () => {
     const dir = agentStorageDir(agentId);
     await mkdir(dir, { recursive: true });
     try {
-      const rpc = host(6);
+      const rpc = host({ maxImageMiB: 6 });
       await writeFile(path.join(dir, "test.svg"), "<svg/>".padEnd(6 * MiB));
       expect((await rpc.load(agentId)).ok).toBe(true);
       rpc.change(5);
@@ -69,6 +76,18 @@ describe("maximum image size", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("uses the default after a failed initial settings read and picks up later updates", async () => {
+    const rpc = host({ failInitialRead: true });
+    const url = "https://example.org/image.svg";
+    const get = vi.mocked(safeGet).mockResolvedValue({ ok: false, error: "offline" });
+    expect((await rpc.gallery()).ok).toBe(true);
+    await rpc.web(url);
+    expect(get).toHaveBeenLastCalledWith(url, expect.objectContaining({ maxBytes: 5 * MiB }));
+    rpc.change(8);
+    await rpc.web(url);
+    expect(get).toHaveBeenLastCalledWith(url, expect.objectContaining({ maxBytes: 8 * MiB }));
   });
 
   it("enforces the same byte limit for gallery images", async () => {
