@@ -126,6 +126,7 @@ export function Logs({ props }: { props: Props }) {
               }}
             >
               <Text
+                selectable={false}
                 style={{
                   color: levelFilter === lvl ? theme.colors.accentForeground : theme.colors.foregroundMuted,
                   fontSize: 11,
@@ -285,7 +286,7 @@ export function Findings({ props }: { props: Props }) {
               backgroundColor: theme.colors.accent,
             }}
           >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 11.5, fontWeight: "600" }}>
+            <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 11.5, fontWeight: "600" }}>
               Fix all
             </Text>
           </Pressable>
@@ -369,7 +370,7 @@ export function Findings({ props }: { props: Props }) {
                   backgroundColor: theme.colors.surface1,
                 }}
               >
-                <Text style={{ color: theme.colors.foreground, fontSize: 11.5, fontWeight: "500" }}>
+                <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 11.5, fontWeight: "500" }}>
                   Fix this
                 </Text>
               </Pressable> : undefined,
@@ -801,7 +802,7 @@ export function Treemap({ props }: { props: Props }) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
           {crumbs.map((c, idx) => (
             <Pressable key={c.path} onPress={() => setFocusPath(c.path)}>
-              <Text style={{ color: theme.colors.accent, fontSize: 12 }}>
+              <Text selectable={false} style={{ color: theme.colors.accent, fontSize: 12 }}>
                 {c.name || "root"}
                 {idx < crumbs.length - 1 ? " / " : ""}
               </Text>

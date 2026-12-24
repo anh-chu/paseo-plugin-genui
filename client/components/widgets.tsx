@@ -2,7 +2,7 @@ import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "../host-scroll";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../typography";
+import { NonSelectable, Text } from "../typography";
 import { hasOwnNumber } from "../../shared/logic/reply";
 import { useItemFeedback } from "./feedback";
 import { CheckBox } from "./inputs";
@@ -107,7 +107,7 @@ export function Timer({ props }: { props: Props }) {
             backgroundColor: theme.colors.accent,
           }}
         >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
+          <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
             {running ? "Pause" : "Start"}
           </Text>
         </Pressable>
@@ -120,7 +120,7 @@ export function Timer({ props }: { props: Props }) {
             backgroundColor: theme.colors.surface1,
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>Reset</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12.5 }}>Reset</Text>
         </Pressable>
       </View>
     </View>
@@ -189,7 +189,7 @@ export function Quiz({ props }: { props: Props }) {
                       backgroundColor: theme.colors.surface1,
                     }}
                   >
-                    <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{opt}</Text>
+                    <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{opt}</Text>
                   </Pressable>
                 );
               })}
@@ -233,12 +233,14 @@ export function Flashcards({ props }: { props: Props }) {
           gap: 6,
         }}
       >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-          {flipped ? "Back" : "Front"} · Card {index + 1} of {cards.length} (tap to flip)
-        </Text>
-        <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600", textAlign: "center" }}>
-          {flipped ? card.back : card.front}
-        </Text>
+        <NonSelectable>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+            {flipped ? "Back" : "Front"} · Card {index + 1} of {cards.length} (tap to flip)
+          </Text>
+          <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600", textAlign: "center" }}>
+            {flipped ? card.back : card.front}
+          </Text>
+        </NonSelectable>
       </Pressable>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Pressable
@@ -248,7 +250,7 @@ export function Flashcards({ props }: { props: Props }) {
           }}
           style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.surface2 }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>Previous</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12 }}>Previous</Text>
         </Pressable>
         <Pressable
           onPress={() => {
@@ -257,7 +259,7 @@ export function Flashcards({ props }: { props: Props }) {
           }}
           style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.surface2 }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>Next</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12 }}>Next</Text>
         </Pressable>
       </View>
     </View>
@@ -318,7 +320,7 @@ export function Walkthrough({ props }: { props: Props }) {
             opacity: stepIdx === 0 ? 0.4 : 1,
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>Back</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12 }}>Back</Text>
         </Pressable>
         <Pressable
           disabled={stepIdx >= steps.length - 1}
@@ -331,7 +333,7 @@ export function Walkthrough({ props }: { props: Props }) {
             opacity: stepIdx >= steps.length - 1 ? 0.4 : 1,
           }}
         >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>Next</Text>
+          <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>Next</Text>
         </Pressable>
       </View>
     </View>
@@ -433,7 +435,7 @@ export function Plan({ props }: { props: Props }) {
               backgroundColor: theme.colors.accent,
             }}
           >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
+            <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
               {submitLabel}
             </Text>
           </Pressable>
@@ -492,7 +494,7 @@ export function Decision({ props }: { props: Props }) {
                     )
                   }
                 >
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, paddingHorizontal: 4 }}>−</Text>
+                  <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 13, paddingHorizontal: 4 }}>−</Text>
                 </Pressable>
                 <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600", fontFamily: monoFont }}>
                   {round(w, 2)}
@@ -505,7 +507,7 @@ export function Decision({ props }: { props: Props }) {
                     )
                   }
                 >
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, paddingHorizontal: 4 }}>+</Text>
+                  <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 13, paddingHorizontal: 4 }}>+</Text>
                 </Pressable>
               </View>
             );
@@ -561,6 +563,7 @@ export function Decision({ props }: { props: Props }) {
                 }}
               >
                 <Text
+                  selectable={false}
                   style={{
                     color: isLeader ? theme.colors.accentForeground : theme.colors.foreground,
                     fontSize: 12,

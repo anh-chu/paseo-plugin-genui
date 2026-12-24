@@ -3,7 +3,7 @@ import { ScrollView } from "../host-scroll";
 import { InlineMarkdown } from "../markdown";
 import React, { useContext, useState } from "react";
 import { ActionSheetIOS, Modal as RNModal, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Text, TextInput } from "../typography";
+import { NonSelectable, Text, TextInput } from "../typography";
 import { formMessage } from "../../shared/core/form";
 import type { Action, Scalar, UiNode, Value } from "../../shared/core/types";
 import {
@@ -109,7 +109,7 @@ export function Slider({ props }: { props: Props }) {
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 14 }}>−</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 14 }}>−</Text>
         </Pressable>
         <View
           style={{
@@ -150,13 +150,13 @@ export function Slider({ props }: { props: Props }) {
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 14 }}>+</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 14 }}>+</Text>
         </Pressable>
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         {ticks.map((val, idx) => (
           <Pressable key={idx} onPress={() => setValue(binding.name, val)}>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 10.5 }}>
+            <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 10.5 }}>
               {formatNumber(val)}
             </Text>
           </Pressable>
@@ -197,7 +197,7 @@ export function Stepper({ props }: { props: Props }) {
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 15 }}>−</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 15 }}>−</Text>
         </Pressable>
         <Text
           style={{
@@ -226,7 +226,7 @@ export function Stepper({ props }: { props: Props }) {
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 15 }}>+</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 15 }}>+</Text>
         </Pressable>
       </View>
     </View>
@@ -252,7 +252,7 @@ export function Toggle({ props }: { props: Props }) {
         paddingVertical: 4,
       }}
     >
-      <Text style={{ color: theme.colors.foreground, fontSize: 13, flex: 1 }}>{label}</Text>
+      <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 13, flex: 1 }}>{label}</Text>
       <View
         style={{
           width: 40,
@@ -317,6 +317,7 @@ export function Choice({ props }: { props: Props }) {
               }}
             >
               <Text
+                selectable={false}
                 style={{
                   color: active ? theme.colors.accentForeground : theme.colors.foreground,
                   fontSize: 12.5,
@@ -362,6 +363,7 @@ export function Radio({ props }: { props: Props }) {
                 backgroundColor: theme.colors.surface2,
               }}
             >
+              <NonSelectable>
               <View
                 style={{
                   width: 16,
@@ -395,6 +397,7 @@ export function Radio({ props }: { props: Props }) {
                   </Text>
                 ) : null}
               </View>
+              </NonSelectable>
             </Pressable>
           );
         })}
@@ -466,7 +469,7 @@ export function Select({ props }: { props: Props }) {
     <View style={{ gap: 6 }}>
       <FieldLabel label={label} />
       <Pressable accessibilityRole="button" accessibilityLabel={label ?? "Select"} onPress={show} style={box}>
-        <Text numberOfLines={1} style={valueStyle}>
+        <Text selectable={false} numberOfLines={1} style={valueStyle}>
           {selected < 0 ? "Select…" : itemText(options[selected]!)}
         </Text>
         <Icon name="ChevronDown" size={14} color={theme.colors.foregroundMuted} />
@@ -490,7 +493,7 @@ export function Select({ props }: { props: Props }) {
                     }}
                     style={{ minHeight: 48, paddingHorizontal: 16, justifyContent: "center", backgroundColor: idx === selected ? theme.colors.surface2 : "transparent" }}
                   >
-                    <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: idx === selected ? "600" : "400" }}>{itemText(opt)}</Text>
+                    <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: idx === selected ? "600" : "400" }}>{itemText(opt)}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -534,7 +537,7 @@ export function Checklist({ props }: { props: Props }) {
               }}
             >
               <CheckBox checked={checked} />
-              <Text style={{ color: theme.colors.foreground, fontSize: 13, flex: 1 }}>{itemText(opt)}</Text>
+              <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 13, flex: 1 }}>{itemText(opt)}</Text>
             </Pressable>
           );
         })}
@@ -615,7 +618,7 @@ export function ListEditor({ props }: { props: Props }) {
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
+          <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
             Add
           </Text>
         </Pressable>
@@ -768,6 +771,7 @@ export function OptionCards({ props }: { props: Props }) {
               }}
               style={{ gap: 6 }}
             >
+              <NonSelectable>
               {opt.image ? <LoadedImageView src={opt.image} alt={opt.title} height={100} zoomable={false} /> : null}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 {iconName ? <Icon name={iconName} size={15} color={theme.colors.accent} /> : null}
@@ -778,6 +782,7 @@ export function OptionCards({ props }: { props: Props }) {
               {opt.detail ? (
                 <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}><InlineMarkdown text={opt.detail} theme={theme} /></Text>
               ) : null}
+              </NonSelectable>
             </Pressable>
             {feedback.controls(idx, `option "${opt.title}"`, {})}
             </View>
@@ -829,7 +834,7 @@ export function Swatches({ props }: { props: Props }) {
                   borderColor: theme.colors.border,
                 }}
               />
-              <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>
+              <Text selectable={binding ? false : undefined} style={{ color: theme.colors.foreground, fontSize: 12 }}>
                 {swatch.name ?? swatch.value}
               </Text>
             </Pressable>
@@ -949,7 +954,7 @@ export function EditableTable({ props }: { props: Props }) {
           backgroundColor: theme.colors.surface2,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>+ Add row</Text>
+        <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12 }}>+ Add row</Text>
       </Pressable>
     </View>
   );
@@ -1031,7 +1036,7 @@ export function Button({ props }: { props: Props }) {
       }}
     >
       {isQueued || isChosen ? <Icon name="Check" size={14} color={fg} /> : iconName ? <Icon name={iconName} size={14} color={fg} /> : null}
-      <Text style={{ color: fg, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
+      <Text selectable={false} style={{ color: fg, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
     </Pressable>
   );
 }
@@ -1127,12 +1132,12 @@ export function Form({ props }: { props: Props }) {
               backgroundColor: theme.colors.accent,
             }}
           >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 13, fontWeight: "600" }}>
+            <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 13, fontWeight: "600" }}>
               {submitLabel}
             </Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={dismiss}>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>Dismiss</Text>
+            <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>Dismiss</Text>
           </Pressable>
         </View>
       )}
@@ -1171,7 +1176,7 @@ export function FollowUps({ props }: { props: Props }) {
             borderColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{prompt}</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12 }}>{prompt}</Text>
           </Pressable>
         ))}
       </View>

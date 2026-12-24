@@ -183,6 +183,7 @@ function GalleryBody({
                 }}
               >
                 <Text
+                  selectable={false}
                   style={{
                     color: active ? theme.colors.accentForeground : theme.colors.foreground,
                     fontSize: 12.5,
@@ -278,6 +279,7 @@ function GalleryBody({
                       }}
                     >
                       <Text
+                        selectable={false}
                         style={{
                           color: active ? theme.colors.accentForeground : theme.colors.foreground,
                           fontSize: 12,
@@ -309,6 +311,7 @@ function GalleryBody({
                     }}
                   >
                     <Text
+                      selectable={false}
                       style={{
                         color: active ? theme.colors.foreground : theme.colors.foregroundMuted,
                         fontSize: 11.5,
@@ -381,7 +384,7 @@ function GalleryComponentSection({
         </View>
         {files.length > 1 ? (
           <Pressable onPress={() => setExpandedAll((e) => !e)}>
-            <Text style={{ color: theme.colors.accent, fontSize: 12 }}>
+            <Text selectable={false} style={{ color: theme.colors.accent, fontSize: 12 }}>
               {expandedAll ? "Show primary example" : `Show all ${files.length} examples`}
             </Text>
           </Pressable>

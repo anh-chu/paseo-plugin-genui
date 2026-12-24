@@ -351,7 +351,7 @@ export function MapView({ props }: { props: Props }) {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "700" }}>+</Text>
+              <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "700" }}>+</Text>
             </Pressable>
             <Pressable
               onPress={() => setZoomDelta((d) => d - 1)}
@@ -364,7 +364,7 @@ export function MapView({ props }: { props: Props }) {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "700" }}>−</Text>
+              <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "700" }}>−</Text>
             </Pressable>
           </View>
         </View>
@@ -443,6 +443,7 @@ export function Hotspots({ props }: { props: Props }) {
                 }}
               >
                 <Text
+                  selectable={false}
                   style={{
                     color: isSelected ? theme.colors.accentForeground : theme.colors.foreground,
                     fontSize: 11,

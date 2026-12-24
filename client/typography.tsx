@@ -1,6 +1,7 @@
 import { TextInput as PaseoTextInput } from "@getpaseo/plugin/client/react-native";
 import React, { createContext, forwardRef, useContext } from "react";
 import {
+  Platform,
   StyleSheet,
   Text as RNText,
   type StyleProp,
@@ -18,6 +19,19 @@ export const TypographyContext = createContext<HostTypography>(DEFAULT_TYPOGRAPH
 export const TypographyProvider = TypographyContext.Provider;
 
 const InMonoContext = createContext(false);
+const DefaultSelectableContext = createContext<boolean | undefined>(undefined);
+
+/**
+ * Turns off the web default that makes display text selectable inside interactive
+ * controls whose children may include nested text spans or badges.
+ */
+export function NonSelectable({ children }: { children: React.ReactNode }) {
+  return (
+    <DefaultSelectableContext.Provider value={false}>
+      {children}
+    </DefaultSelectableContext.Provider>
+  );
+}
 
 export function useTypographyContext(): HostTypography {
   return useContext(TypographyContext);
@@ -81,19 +95,29 @@ function resolveTextStyle<T extends TextStyle>(
 }
 
 export const Text = forwardRef<RNText, TextProps>(function ScaledText(
-  { style, children, ...rest },
+  { style, children, selectable, ...rest },
   ref,
 ) {
   const typography = useTypographyContext();
   const inMono = useContext(InMonoContext);
+  const inheritedSelectable = useContext(DefaultSelectableContext);
   const resolved = resolveTextStyle(style, typography, inMono);
-  const content = resolved.isMono ? (
-    <InMonoContext.Provider value={true}>{children}</InMonoContext.Provider>
-  ) : (
-    children
-  );
+  const resolvedSelectable =
+    selectable ?? (Platform?.OS === "web" ? (inheritedSelectable ?? true) : undefined);
+
+  let content = children;
+  if (resolved.isMono) {
+    content = <InMonoContext.Provider value={true}>{content}</InMonoContext.Provider>;
+  }
+  if (selectable !== undefined && selectable !== inheritedSelectable) {
+    content = (
+      <DefaultSelectableContext.Provider value={selectable}>
+        {content}
+      </DefaultSelectableContext.Provider>
+    );
+  }
   return (
-    <RNText ref={ref} {...rest} style={resolved.style}>
+    <RNText ref={ref} {...rest} selectable={resolvedSelectable} style={resolved.style}>
       {content}
     </RNText>
   );

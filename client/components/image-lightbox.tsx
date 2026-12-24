@@ -285,7 +285,7 @@ export function ImageLightbox({
             </Text>
             {natural !== null ? <Text style={styles.percent}>{Math.round(scale * 100)}%</Text> : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={16} onPress={onClose} style={styles.close}>
-              <Text style={styles.closeText}>✕</Text>
+              <Text selectable={false} style={styles.closeText}>✕</Text>
             </Pressable>
           </View>
           {web ? (

@@ -148,6 +148,7 @@ export function Tabs({ props }: { props: Props }) {
                 }}
               >
                 <Text
+                  selectable={false}
                   style={{
                     color: active ? theme.colors.foreground : theme.colors.foregroundMuted,
                     fontSize: 12.5,
@@ -201,7 +202,7 @@ export function Details({ props }: { props: Props }) {
           gap: 8,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500", flex: 1 }}>
+        <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500", flex: 1 }}>
           {title}
         </Text>
         <Icon

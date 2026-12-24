@@ -156,7 +156,7 @@ export function Changes({ props }: { props: Props }) {
             borderTopColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+          <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
             Show {hiddenFiles} more file{hiddenFiles === 1 ? "" : "s"}
           </Text>
         </Pressable>
@@ -576,7 +576,7 @@ export function Transcript({ props }: { props: Props }) {
           }}
         >
           <Icon name="Play" size={12} color={theme.colors.accentForeground} />
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>
+          <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>
             Play recording
           </Text>
         </Pressable>

@@ -3,7 +3,7 @@ import { Icon } from "@getpaseo/plugin/client/react-native";
 import { ScrollView } from "../host-scroll";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LayoutChangeEvent, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../typography";
+import { NonSelectable, Text } from "../typography";
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
   EDGE_LABEL_FONT,
@@ -107,7 +107,7 @@ export function Diagram({ props }: { props: Props }) {
             backgroundColor: theme.colors.surface2,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>−</Text>
+          <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>−</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -119,7 +119,7 @@ export function Diagram({ props }: { props: Props }) {
             backgroundColor: theme.colors.surface2,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+          <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
             {Math.round(zoom * 100)}%
           </Text>
         </Pressable>
@@ -133,7 +133,7 @@ export function Diagram({ props }: { props: Props }) {
             backgroundColor: theme.colors.surface2,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>+</Text>
+          <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>+</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -145,7 +145,7 @@ export function Diagram({ props }: { props: Props }) {
             backgroundColor: theme.colors.surface2,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+          <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
             {showCode ? "Diagram" : "Mermaid"}
           </Text>
         </Pressable>
@@ -342,13 +342,13 @@ function PopOut({
       <View style={{ flex: 1, backgroundColor: theme.colors.surface0, paddingTop: 12, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, paddingHorizontal: 12 }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => setZoom(zoomOut)} style={button}>
-            <Text style={label}>−</Text>
+            <Text selectable={false} style={label}>−</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Fit to window" onPress={() => setZoom(1)} style={button}>
-            <Text style={label}>{Math.round(zoom * 100)}%</Text>
+            <Text selectable={false} style={label}>{Math.round(zoom * 100)}%</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => setZoom(zoomIn)} style={button}>
-            <Text style={label}>+</Text>
+            <Text selectable={false} style={label}>+</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={button}>
             <Icon name="X" size={14} color={theme.colors.foregroundMuted} />
@@ -510,7 +510,7 @@ function NodeView({
 
   return hasDetail ? (
     <Pressable accessibilityRole="button" onPress={onPress}>
-      {content}
+      <NonSelectable>{content}</NonSelectable>
     </Pressable>
   ) : (
     content

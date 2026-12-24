@@ -105,7 +105,7 @@ function QueuePopover({
           }}
           style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: theme.colors.accent }}
         >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>Send now</Text>
+          <Text selectable={false} style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>Send now</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -122,7 +122,7 @@ function QueuePopover({
             borderColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>Clear</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>Clear</Text>
         </Pressable>
       </View>
       </View>

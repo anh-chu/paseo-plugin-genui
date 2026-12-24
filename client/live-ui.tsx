@@ -288,7 +288,7 @@ function SourceFooter({
             style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44 }}
           >
             <Icon name="Code" size={11} color={theme.colors.foregroundMuted} />
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+            <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
               {open ? "Hide source" : "Source"}
               {fileCount > 0 ? ` (${fileCount} file${fileCount === 1 ? "" : "s"})` : ""}
             </Text>

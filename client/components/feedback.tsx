@@ -191,7 +191,7 @@ function QuietAction({ icon, label, onPress }: { icon?: string; label: string; o
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       {icon ? <Icon name={icon} size={12} color={theme.colors.foregroundMuted} /> : null}
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{label}</Text>
+      <Text selectable={false} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -261,7 +261,7 @@ function SmallButton({ label, primary = false, onPress }: { label: string; prima
         borderColor: primary ? theme.colors.accent : theme.colors.border,
       }}
     >
-      <Text style={{ color: primary ? theme.colors.accentForeground : theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>
+      <Text selectable={false} style={{ color: primary ? theme.colors.accentForeground : theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>
         {label}
       </Text>
     </Pressable>
@@ -315,7 +315,7 @@ export function Other({ props }: { props: Props }) {
           borderColor: theme.colors.border,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
+        <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
       </Pressable>
     );
   }

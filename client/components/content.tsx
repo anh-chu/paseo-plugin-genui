@@ -3,7 +3,7 @@ import { ImageLightbox } from "./image-lightbox";
 import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useContext, useEffect, useState } from "react";
 import { Image as RNImage, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Text as RNText } from "../typography";
+import { NonSelectable, Text as RNText } from "../typography";
 import { keyValuePairs } from "../../shared/logic/content-model";
 import { parseListRows } from "../../shared/logic/explain-logic";
 import { resolveIconName } from "../../shared/logic/icons";
@@ -68,7 +68,7 @@ export function Draft({ props }: { props: Props }) {
   const title = optionalText(props.title);
   const action = (label: string, onPress: () => void, active = false) => (
     <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
-      <RNText style={{ color: active ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "500" }}>
+      <RNText selectable={false} style={{ color: active ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "500" }}>
         {label}
       </RNText>
     </Pressable>
@@ -445,7 +445,7 @@ export function Entity({ props }: { props: Props }) {
           ))}
           {rawPairs.length > 4 ? (
             <Pressable onPress={() => setOpen(true)}>
-              <RNText style={{ color: theme.colors.accent, fontSize: 12 }}>
+              <RNText selectable={false} style={{ color: theme.colors.accent, fontSize: 12 }}>
                 View all {rawPairs.length} facts
               </RNText>
             </Pressable>
@@ -581,7 +581,7 @@ export function List({ props }: { props: Props }) {
           <View key={idx}>
             {item.actions.length > 0 ? (
               <Pressable accessibilityRole="button" onPress={() => void run(item.actions)}>
-                {rowContent}
+                <NonSelectable>{rowContent}</NonSelectable>
               </Pressable>
             ) : (
               rowContent

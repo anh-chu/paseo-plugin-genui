@@ -108,7 +108,7 @@ function Controls({ actions }: { actions: [string, string, (() => void) | null][
             opacity: action ? 1 : 0.4,
           })}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: size + 5 }}>{symbol}</Text>
+          <Text selectable={false} style={{ color: theme.colors.foreground, fontSize: size + 5 }}>{symbol}</Text>
         </Pressable>
       ))}
     </View>
