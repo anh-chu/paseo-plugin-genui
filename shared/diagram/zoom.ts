@@ -22,6 +22,17 @@ export interface Size {
   height: number;
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Distance in pixels that an arrow key shifts the pop-out stage per press. */
+export const POP_OUT_KEY_PAN = 80;
+
+const WHEEL_LINE_PX = 16;
+const WHEEL_PAGE_PX = 800;
+
 export function clampZoom(zoom: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 }
@@ -90,6 +101,75 @@ export function fitBothScale(natural: Size, viewport: Size, padding = 0): number
  */
 export function popOutScale(natural: Size, stage: Size, zoom: number, padding = 0): number {
   return fitBothScale(natural, stage, padding) * zoom;
+}
+
+/**
+ * Whether a drawing overflows either axis of the pop-out stage once `padding`
+ * is kept clear on every side.
+ */
+export function canPanPopOut(stage: Size, scaled: Size, padding = 0): boolean {
+  return (
+    stage.width > 0 &&
+    stage.height > 0 &&
+    (scaled.width + padding * 2 > stage.width || scaled.height + padding * 2 > stage.height)
+  );
+}
+
+/**
+ * Clamps a pop-out pan offset to the drawing's padded edges so it stays
+ * centred while it fits and stops cleanly at every edge once zoomed past the
+ * stage.
+ */
+export function clampPopOutPan(pan: Point, stage: Size, scaled: Size, padding = 0): Point {
+  if (!(stage.width > 0) || !(stage.height > 0)) return pan;
+  const maxX = Math.max(0, (scaled.width - stage.width) / 2 + padding);
+  const maxY = Math.max(0, (scaled.height - stage.height) / 2 + padding);
+  const x = Math.max(-maxX, Math.min(maxX, pan.x));
+  const y = Math.max(-maxY, Math.min(maxY, pan.y));
+  return { x: x === 0 ? 0 : x, y: y === 0 ? 0 : y };
+}
+
+/**
+ * Adjusts a pan offset across a zoom change so the drawing point under `anchor`
+ * (relative to the stage centre) stays in place.
+ */
+export function panAfterZoom(
+  pan: Point,
+  fromZoom: number,
+  toZoom: number,
+  anchor: Point = { x: 0, y: 0 },
+): Point {
+  if (!(fromZoom > 0) || !(toZoom > 0)) return pan;
+  const ratio = toZoom / fromZoom;
+  return {
+    x: anchor.x - (anchor.x - pan.x) * ratio,
+    y: anchor.y - (anchor.y - pan.y) * ratio,
+  };
+}
+
+/**
+ * Converts a DOM wheel event into a stage pan delta. Normalizes line/page units
+ * and maps Shift + vertical wheel to horizontal panning when deltaX is absent.
+ */
+export function wheelPanDelta(deltaX: number, deltaY: number, deltaMode = 0, shiftKey = false): Point {
+  const unit = deltaMode === 1 ? WHEEL_LINE_PX : deltaMode === 2 ? WHEEL_PAGE_PX : 1;
+  const rawX = deltaX * unit;
+  const rawY = deltaY * unit;
+  const scrollX = shiftKey && rawX === 0 ? rawY : rawX;
+  const scrollY = shiftKey && rawX === 0 ? 0 : rawY;
+  return {
+    x: scrollX === 0 ? 0 : -scrollX,
+    y: scrollY === 0 ? 0 : -scrollY,
+  };
+}
+
+/**
+ * Centers a drawing inside a scroll axis only while it fits with padding; once
+ * it overflows, aligns to `flex-start` so the leading edge stays reachable.
+ */
+export function popOutScrollAlign(scaledSpan: number, stageSpan: number, padding = 0): "center" | "flex-start" {
+  if (!(stageSpan > 0) || scaledSpan + padding * 2 <= stageSpan) return "center";
+  return "flex-start";
 }
 
 /**

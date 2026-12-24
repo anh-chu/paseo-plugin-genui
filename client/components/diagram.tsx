@@ -18,7 +18,21 @@ import {
   type LaidOutNode,
 } from "../../shared/diagram/layout";
 import { parseSequence, type ArrowHead } from "../../shared/diagram/sequence";
-import { clampZoom, drawingHeight, fitRowZoom, popOutScale, zoomIn, zoomOut } from "../../shared/diagram/zoom";
+import {
+  POP_OUT_KEY_PAN,
+  canPanPopOut,
+  clampPopOutPan,
+  clampZoom,
+  drawingHeight,
+  fitRowZoom,
+  panAfterZoom,
+  popOutScale,
+  popOutScrollAlign,
+  wheelPanDelta,
+  zoomIn,
+  zoomOut,
+  type Point,
+} from "../../shared/diagram/zoom";
 import { wheelFactor } from "../../shared/logic/lightbox";
 import { arrowheadStyle } from "../../shared/diagram/arrowhead";
 import { detailFor, parseDetails, type DiagramDetail } from "../../shared/logic/explain-logic";
@@ -267,10 +281,40 @@ function DetailPanel({
 
 const POP_PADDING = 16;
 
-type WheelLike = { ctrlKey: boolean; metaKey: boolean; deltaY: number; deltaMode: number; preventDefault(): void };
+type PointerLike = { pointerId?: number; clientX: number; clientY: number; button: number };
+type WheelLike = {
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey?: boolean;
+  clientX?: number;
+  clientY?: number;
+  deltaX?: number;
+  deltaY: number;
+  deltaMode: number;
+  preventDefault(): void;
+};
+type EventTargetLike = { tagName?: string; isContentEditable?: boolean };
+type KeyLike = {
+  key?: string;
+  target?: EventTargetLike | null;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  preventDefault(): void;
+};
+
+const EDITABLE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+
+function isEditableTarget(target?: EventTargetLike | null): boolean {
+  if (!target) return false;
+  if (target.isContentEditable) return true;
+  const tag = typeof target.tagName === "string" ? target.tagName.toUpperCase() : "";
+  return EDITABLE_TAGS.has(tag);
+}
 type DomTarget = {
   addEventListener(type: string, listener: (event: never) => void, options?: { passive: boolean }): void;
   removeEventListener(type: string, listener: (event: never) => void): void;
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number };
 };
 
 /**
@@ -278,6 +322,8 @@ type DomTarget = {
  * window, where the host's Modal keeps a scrolling dialog at its content size.
  * The drawing is fitted to the measured stage, so a small one grows and a large
  * one shrinks to be seen whole; the zoom is a multiplier over that fit.
+ * On web, dragging, scrolling, or arrow keys pan freely without clipping,
+ * ctrl/cmd + wheel zooms at the cursor, 0 resets, and Escape closes.
  */
 function PopOut({
   parsed,
@@ -300,54 +346,224 @@ function PopOut({
   compact: boolean;
   onMeasureSequence?(height: number): void;
 }) {
+  const web = Platform.OS === "web";
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
   const stageRef = useRef<View>(null);
+  const movedRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  // Web only: Escape closes and the wheel (or trackpad pinch) zooms, as in the
-  // image lightbox. Ported from #87 by @alfred0zhu.
+
+  const natural = { width: parsed.layout.width, height };
+  const scale = popOutScale(natural, stage, zoom, POP_PADDING);
+  const scaledW = Math.ceil(natural.width * scale);
+  const scaledH = Math.ceil(natural.height * scale);
+  const scaled = { width: scaledW, height: scaledH };
+  const canPan = canPanPopOut(stage, scaled, POP_PADDING);
+  const shownPan = clampPopOutPan(pan, stage, scaled, POP_PADDING);
+
+  const latestRef = useRef({ zoom, pan: shownPan, stage, natural, scaled, canPan });
+  latestRef.current = { zoom, pan: shownPan, stage, natural, scaled, canPan };
+
+  const commitView = (nextZoom: number, nextPan: Point) => {
+    const cur = latestRef.current;
+    const nextScale = popOutScale(cur.natural, cur.stage, nextZoom, POP_PADDING);
+    const nextScaled = {
+      width: Math.ceil(cur.natural.width * nextScale),
+      height: Math.ceil(cur.natural.height * nextScale),
+    };
+    const clampedPan = clampPopOutPan(nextPan, cur.stage, nextScaled, POP_PADDING);
+    latestRef.current = {
+      ...cur,
+      zoom: nextZoom,
+      pan: clampedPan,
+      scaled: nextScaled,
+      canPan: canPanPopOut(cur.stage, nextScaled, POP_PADDING),
+    };
+    setZoom(nextZoom);
+    setPan(clampedPan);
+  };
+
+  const commitViewRef = useRef(commitView);
+  commitViewRef.current = commitView;
+
+  const stepZoom = (nextFn: (current: number) => number) => {
+    const cur = latestRef.current;
+    const nextZoom = nextFn(cur.zoom);
+    commitView(nextZoom, panAfterZoom(cur.pan, cur.zoom, nextZoom));
+  };
+
+  const resetView = () => commitView(1, { x: 0, y: 0 });
+
+  // Web only: Escape closes, 0 resets, arrow keys/wheel/drag pan, and
+  // ctrl/cmd+wheel (or trackpad pinch) zooms at the cursor.
   useEffect(() => {
-    if (Platform.OS !== "web") return;
+    if (!web) return;
     const win = (globalThis as { window?: DomTarget }).window;
     const node = stageRef.current as unknown as DomTarget | null;
     if (!win || !node) return;
-    const onKey = (e: { key?: string }) => {
-      if (e.key === "Escape") onCloseRef.current();
+
+    let drag: { id?: number; px: number; py: number; x: number; y: number } | null = null;
+    let clearMovedTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cancelMovedReset = () => {
+      if (clearMovedTimer !== null) {
+        clearTimeout(clearMovedTimer);
+        clearMovedTimer = null;
+      }
     };
+
+    const onKey = (e: KeyLike) => {
+      if (e.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "0") {
+        commitViewRef.current(1, { x: 0, y: 0 });
+        return;
+      }
+      const cur = latestRef.current;
+      if (!cur.canPan) return;
+      let dx = 0;
+      let dy = 0;
+      if (e.key === "ArrowRight") dx = -POP_OUT_KEY_PAN;
+      else if (e.key === "ArrowLeft") dx = POP_OUT_KEY_PAN;
+      else if (e.key === "ArrowDown") dy = -POP_OUT_KEY_PAN;
+      else if (e.key === "ArrowUp") dy = POP_OUT_KEY_PAN;
+      else return;
+      e.preventDefault();
+      commitViewRef.current(cur.zoom, { x: cur.pan.x + dx, y: cur.pan.y + dy });
+    };
+
     const onWheel = (w: WheelLike) => {
-      if (!w.ctrlKey && !w.metaKey) return;
       w.preventDefault();
-      setZoom((z) => clampZoom(z * wheelFactor(w.deltaY, w.ctrlKey, w.deltaMode)));
+      const cur = latestRef.current;
+      if (w.ctrlKey || w.metaKey) {
+        const rect = node.getBoundingClientRect();
+        const at = {
+          x: (w.clientX ?? rect.left + rect.width / 2) - rect.left - rect.width / 2,
+          y: (w.clientY ?? rect.top + rect.height / 2) - rect.top - rect.height / 2,
+        };
+        const nextZoom = clampZoom(cur.zoom * wheelFactor(w.deltaY, w.ctrlKey, w.deltaMode));
+        commitViewRef.current(nextZoom, panAfterZoom(cur.pan, cur.zoom, nextZoom, at));
+        return;
+      }
+      const delta = wheelPanDelta(w.deltaX ?? 0, w.deltaY, w.deltaMode, Boolean(w.shiftKey));
+      commitViewRef.current(cur.zoom, { x: cur.pan.x + delta.x, y: cur.pan.y + delta.y });
     };
+
+    const onDown = (e: PointerLike) => {
+      if (e.button !== 0 || drag !== null) return;
+      cancelMovedReset();
+      movedRef.current = false;
+      const cur = latestRef.current;
+      if (!cur.canPan) return;
+      drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: cur.pan.x, y: cur.pan.y };
+    };
+
+    const onMove = (e: PointerLike) => {
+      if (drag === null || (drag.id !== undefined && e.pointerId !== drag.id)) return;
+      const dx = e.clientX - drag.px;
+      const dy = e.clientY - drag.py;
+      const cur = latestRef.current;
+      const clamped = clampPopOutPan({ x: drag.x + dx, y: drag.y + dy }, cur.stage, cur.scaled, POP_PADDING);
+      if (!movedRef.current && Math.hypot(clamped.x - drag.x, clamped.y - drag.y) < 4) return;
+      movedRef.current = true;
+      setDragging(true);
+      commitViewRef.current(cur.zoom, clamped);
+    };
+
+    const onUp = (e?: Pick<PointerLike, "pointerId">) => {
+      if (drag === null || (drag.id !== undefined && e?.pointerId !== drag.id)) return;
+      drag = null;
+      setDragging(false);
+      if (movedRef.current) {
+        cancelMovedReset();
+        clearMovedTimer = setTimeout(() => {
+          clearMovedTimer = null;
+          movedRef.current = false;
+        }, 0);
+      }
+    };
+
+    const noDrag = (e: { preventDefault(): void }) => e.preventDefault();
+
     win.addEventListener("keydown", onKey);
     node.addEventListener("wheel", onWheel, { passive: false });
+    node.addEventListener("pointerdown", onDown);
+    win.addEventListener("pointermove", onMove);
+    win.addEventListener("pointerup", onUp);
+    win.addEventListener("pointercancel", onUp);
+    node.addEventListener("dragstart", noDrag);
     return () => {
+      cancelMovedReset();
+      movedRef.current = false;
       win.removeEventListener("keydown", onKey);
       node.removeEventListener("wheel", onWheel);
+      node.removeEventListener("pointerdown", onDown);
+      win.removeEventListener("pointermove", onMove);
+      win.removeEventListener("pointerup", onUp);
+      win.removeEventListener("pointercancel", onUp);
+      node.removeEventListener("dragstart", noDrag);
     };
-  }, []);
-  const natural = { width: parsed.layout.width, height };
-  const scale = popOutScale(natural, stage, zoom, POP_PADDING);
+  }, [web]);
+
+  const handleSelectDetail = (detail: DiagramDetail) => {
+    if (movedRef.current) {
+      movedRef.current = false;
+      return;
+    }
+    onSelectDetail(detail);
+  };
+
+  const drawing = (
+    <View style={{ width: scaledW, height: scaledH }}>
+      <View
+        onLayout={onMeasureSequence ? (e) => onMeasureSequence(e.nativeEvent.layout.height) : undefined}
+        style={{
+          width: natural.width,
+          flexShrink: 0,
+          transform: [{ scale }],
+          transformOrigin: "top left",
+        }}
+      >
+        <Drawing
+          parsed={parsed}
+          theme={theme}
+          details={details}
+          selectedKey={selectedDetail?.key ?? null}
+          onSelectDetail={web ? handleSelectDetail : onSelectDetail}
+        />
+      </View>
+    </View>
+  );
+
   const button = {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
     backgroundColor: theme.colors.surface2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    ...(compact ? { minWidth: 44, minHeight: 44 } : {}),
   };
   const label = { color: theme.colors.foregroundMuted, fontSize: 12 };
+  const hint = `${canPan ? "Drag or scroll to pan · " : ""}Ctrl/Cmd+scroll to zoom · Esc to close`;
 
   return (
     <Modal animationType="fade" visible onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: theme.colors.surface0, paddingTop: 12, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, paddingHorizontal: 12 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => setZoom(zoomOut)} style={button}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => stepZoom(zoomOut)} style={button}>
             <Text style={label}>−</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Fit to window" onPress={() => setZoom(1)} style={button}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Fit to window" onPress={resetView} style={button}>
             <Text style={label}>{Math.round(zoom * 100)}%</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => setZoom(zoomIn)} style={button}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => stepZoom(zoomIn)} style={button}>
             <Text style={label}>+</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={button}>
@@ -356,36 +572,61 @@ function PopOut({
         </View>
         <View
           ref={stageRef}
-          style={{ flex: 1, minHeight: 0 }}
+          style={[
+            { flex: 1, minHeight: 0, overflow: "hidden" },
+            web
+              ? ({
+                  position: "relative",
+                  cursor: canPan ? (dragging ? "grabbing" : "grab") : "default",
+                  userSelect: "none",
+                  touchAction: "none",
+                } as never)
+              : null,
+          ]}
           onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         >
-          <ScrollView
-            nestedScrollEnabled
-            contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center", padding: POP_PADDING }}
-          >
-            <ScrollView horizontal nestedScrollEnabled contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
-              <View style={{ width: Math.ceil(natural.width * scale), height: Math.ceil(natural.height * scale) }}>
-                <View
-                  onLayout={onMeasureSequence ? (e) => onMeasureSequence(e.nativeEvent.layout.height) : undefined}
-                  style={{
-                    width: natural.width,
-                    flexShrink: 0,
-                    transform: [{ scale }],
-                    transformOrigin: "top left",
-                  }}
-                >
-                  <Drawing
-                    parsed={parsed}
-                    theme={theme}
-                    details={details}
-                    selectedKey={selectedDetail?.key ?? null}
-                    onSelectDetail={onSelectDetail}
-                  />
-                </View>
+          {web ? (
+            stage.width > 0 && stage.height > 0 ? (
+              <View
+                style={{
+                  position: "absolute",
+                  left: Math.round((stage.width - scaledW) / 2 + shownPan.x),
+                  top: Math.round((stage.height - scaledH) / 2 + shownPan.y),
+                }}
+              >
+                {drawing}
               </View>
+            ) : null
+          ) : (
+            <ScrollView
+              nestedScrollEnabled
+              style={{ flex: 1 }}
+              contentContainerStyle={{
+                flexGrow: 1,
+                justifyContent: popOutScrollAlign(scaledH, stage.height, POP_PADDING),
+                paddingVertical: POP_PADDING,
+              }}
+            >
+              <ScrollView
+                horizontal
+                nestedScrollEnabled
+                style={{ width: "100%" }}
+                contentContainerStyle={{
+                  flexGrow: 1,
+                  justifyContent: popOutScrollAlign(scaledW, stage.width, POP_PADDING),
+                  paddingHorizontal: POP_PADDING,
+                }}
+              >
+                {drawing}
+              </ScrollView>
             </ScrollView>
-          </ScrollView>
+          )}
         </View>
+        {web ? (
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, textAlign: "center", paddingBottom: 8 }}>
+            {hint}
+          </Text>
+        ) : null}
         {selectedDetail !== null ? (
           <View style={{ padding: 12, paddingTop: 0, maxHeight: "40%" }}>
             <ScrollView nestedScrollEnabled>
