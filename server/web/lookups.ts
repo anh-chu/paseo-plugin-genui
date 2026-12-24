@@ -5,7 +5,6 @@ import { geocodeUrl, locatedSchema, pickLocation, type Located } from "./geocode
 import { declaresImage, imageSize, sniffImage } from "./image";
 import { safeGet, type Fetched, type GetOptions } from "./net";
 
-export const MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024;
 const CACHE_BYTES = 64 * 1024 * 1024;
 const DAY_MS = 86_400_000;
 const TILE_TTL_MS = 7 * DAY_MS;
@@ -67,7 +66,7 @@ function normalize(text: string): string {
 }
 
 export interface WebLookups {
-  image(url: string): Promise<WebImage>;
+  image(url: string, maxBytes: number): Promise<WebImage>;
   search(query: string): Promise<WebSearch>;
   geocode(name: string, near: Located | null): Promise<WebPlace>;
   tile(z: number, x: number, y: number): Promise<WebImage>;
@@ -107,18 +106,13 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
   const api = limiter(2);
   let nextGeocodeAt = 0;
 
-  const imageRequest: GetOptions = {
-    accept: "image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml;q=0.8",
-    maxBytes: MAX_REMOTE_IMAGE_BYTES,
-    timeoutMs: 20_000,
-  };
   const jsonRequest: GetOptions = {
     accept: "application/json",
     maxBytes: 2 * 1024 * 1024,
     timeoutMs: 15_000,
   };
 
-  async function image(input: string): Promise<WebImage> {
+  async function image(input: string, maxBytes: number): Promise<WebImage> {
     if (!(await isEnabled())) return OFF;
     let url: string;
     try {
@@ -127,13 +121,20 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
       return { ok: false, error: "not a valid URL" };
     }
     const key = `img:${url}`;
-    return once(key, async (): Promise<WebImage> => {
+    // Only share in-flight requests with the same limit. Recheck cached bodies, including stale fallbacks.
+    return once(`${key}:${maxBytes}`, async (): Promise<WebImage> => {
       const hit = cached(key);
-      const hitMime = hit === null ? null : metaOf(hit).mime;
+      const hitMime = hit !== null && hit.body.length <= maxBytes ? metaOf(hit).mime : null;
       if (hit !== null && !hit.expired && typeof hitMime === "string") {
         return loadedImage(hitMime, hit.body);
       }
-      const fetched = await images(() => safeGet(url, imageRequest));
+      const fetched = await images(() =>
+        safeGet(url, {
+          accept: "image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml;q=0.8",
+          maxBytes,
+          timeoutMs: 20_000,
+        }),
+      );
       if (!fetched.ok) {
         return hit !== null && typeof hitMime === "string"
           ? loadedImage(hitMime, hit.body)

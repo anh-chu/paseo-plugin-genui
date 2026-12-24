@@ -2,9 +2,33 @@ import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import React from "react";
 import { View } from "react-native";
-import { genuiSettings } from "../shared/settings";
+import { DEFAULT_IMAGE_MIB, genuiSettings, imageLimitMiB, MAX_IMAGE_MIB } from "../shared/settings";
 import { useTypography } from "./runtime";
 import { Text, TypographyProvider } from "./typography";
+
+function ImageLimitCard({ value, saving, onSave }: { value: number; saving: boolean; onSave: (mib: number) => void }) {
+  const [draft, setDraft] = React.useState(String(value));
+  const limit = imageLimitMiB.safeParse(/^\d+$/.test(draft.trim()) ? Number(draft) : NaN);
+  return (
+    <SettingsCard>
+      <SettingsInput
+        label="Maximum image size (MiB)"
+        hint={`Applies to each local, gallery or web image. Enter 1–${MAX_IMAGE_MIB} MiB. The default is ${DEFAULT_IMAGE_MIB} MiB.`}
+        initialValue={String(value)}
+        onChangeText={setDraft}
+        error={limit.success ? null : `Enter a whole number from 1 to ${MAX_IMAGE_MIB}.`}
+      />
+      <SettingsAction
+        label="Apply image size limit"
+        actionLabel="Save"
+        disabled={saving || !limit.success || limit.data === value}
+        onPress={() => {
+          if (limit.success) onSave(limit.data);
+        }}
+      />
+    </SettingsCard>
+  );
+}
 
 /** `canSkipSpawnedAgents` is false on a Paseo too old to deliver instructions when a session opens. */
 export function GenUiSettingsScreen({ theme, layout, canSkipSpawnedAgents }: PluginSurfaceProps & { canSkipSpawnedAgents: boolean }) {
@@ -94,6 +118,12 @@ export function GenUiSettingsScreen({ theme, layout, canSkipSpawnedAgents }: Plu
       </SettingsSection>
 
       <SettingsSection title="Files">
+        <ImageLimitCard
+          key={values.maxImageMiB}
+          value={values.maxImageMiB}
+          saving={settings.saving}
+          onSave={(maxImageMiB) => void save({ ...values, maxImageMiB }, revision)}
+        />
         <SettingsCard>
           <SettingsInput
             label="Extra folders"
