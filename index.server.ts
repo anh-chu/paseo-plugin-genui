@@ -77,25 +77,28 @@ Card("Estimate", [
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(genuiSettings);
-  let webLookupsEnabled = true;
+  let preferences = genuiSettings.schema.parse({});
 
-  void settings.read().then((state) => {
+  function applySettings(state: Awaited<ReturnType<typeof settings.read>>) {
     if (state.status !== "ready") return;
-    webLookupsEnabled = state.values.webLookups;
-    setExtraLoadFolders(parseFolders(state.values.extraFolders));
-  });
-  const unsubscribeSettings = settings.subscribe((state) => {
-    if (state.status !== "ready") return;
-    webLookupsEnabled = state.values.webLookups;
-    setExtraLoadFolders(parseFolders(state.values.extraFolders));
-  });
+    preferences = state.values;
+    setExtraLoadFolders(parseFolders(preferences.extraFolders));
+  }
+  // A failed first read leaves the defaults in place until the next settings update.
+  const initialSettings = settings.read().then(applySettings, () => undefined);
+  const unsubscribeSettings = settings.subscribe(applySettings);
+
+  async function imageLimitBytes() {
+    await initialSettings;
+    return preferences.maxImageMiB * 1024 * 1024;
+  }
 
   const web = createWebLookups(
     async () => {
       const current = await settings.read();
       return current.status === "ready" ? current.values.webLookups : true;
     },
-    () => webLookupsEnabled,
+    () => preferences.webLookups,
   );
 
   const findImage = async (query: string) => {
@@ -200,8 +203,8 @@ export default function contribute(server: PluginServerContext) {
   server.handle(loadDataRpc, ({ agentId, path, raw }, { paseo }) =>
     loadAgentFile(paseo, agentId, path, { raw }),
   );
-  server.handle(loadImageRpc, ({ agentId, path }, { paseo }) =>
-    loadAgentImage(paseo, agentId, path),
+  server.handle(loadImageRpc, async ({ agentId, path }, { paseo }) =>
+    loadAgentImage(paseo, agentId, path, await imageLimitBytes()),
   );
   server.handle(loadAudioRpc, ({ agentId, path }, { paseo }) =>
     loadAgentAudio(paseo, agentId, path),
@@ -231,11 +234,11 @@ export default function contribute(server: PluginServerContext) {
   server.handle(galleryListRpc, async () => ({ names: await listGallery() }));
   server.handle(galleryGetRpc, async ({ name }) => ({ source: await readGallerySpec(name) }));
   server.handle(galleryDataRpc, ({ path, raw }) => loadGalleryFile(path, { raw }));
-  server.handle(galleryImageRpc, ({ path }) => loadGalleryImage(path));
+  server.handle(galleryImageRpc, async ({ path }) => loadGalleryImage(path, await imageLimitBytes()));
   server.handle(galleryAudioRpc, ({ path }) => loadGalleryAudio(path));
   server.handle(sketchFontRpc, async () => ({ dataUrl: await sketchFontDataUrl() }));
 
-  server.handle(webImageRpc, ({ url }) => web.image(url));
+  server.handle(webImageRpc, async ({ url }) => web.image(url, await imageLimitBytes()));
   server.handle(webSearchRpc, ({ query }) => web.search(query));
   server.handle(webGeocodeRpc, ({ name, near }) => web.geocode(name, near));
   server.handle(webTileRpc, ({ z, x, y }) => web.tile(z, x, y));

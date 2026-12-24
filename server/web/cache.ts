@@ -34,13 +34,14 @@ export class WebCache {
   }
 
   put(key: string, body: Buffer, meta: string, ttlMs: number): void {
+    const bytes = body.length + Buffer.byteLength(meta) + ROW_OVERHEAD;
+    if (bytes > this.maxBytes) return;
     const existing = this.rows.get(key);
     if (existing !== undefined) {
       this.totalBytes -= existing.bytes;
       this.rows.delete(key);
     }
     const now = this.now();
-    const bytes = body.length + meta.length + ROW_OVERHEAD;
     this.rows.set(key, {
       body,
       meta,
@@ -49,33 +50,22 @@ export class WebCache {
       usedAt: now,
     });
     this.totalBytes += bytes;
-    this.evict();
+    this.evict(bytes);
   }
 
   renew(key: string, meta: string, ttlMs: number): void {
     const existing = this.rows.get(key);
-    if (existing === undefined) return;
-    const now = this.now();
-    this.totalBytes -= existing.bytes;
-    const bytes = existing.body.length + meta.length + ROW_OVERHEAD;
-    this.rows.delete(key);
-    this.rows.set(key, {
-      body: existing.body,
-      meta,
-      bytes,
-      expiresAt: now + ttlMs,
-      usedAt: now,
-    });
-    this.totalBytes += bytes;
+    if (existing !== undefined) this.put(key, existing.body, meta, ttlMs);
   }
 
   size(): number {
     return this.totalBytes;
   }
 
-  private evict(): void {
+  private evict(newestBytes: number): void {
     if (this.totalBytes <= this.maxBytes) return;
-    const target = this.maxBytes * 0.8;
+    // Keep the newest entry even when it alone exceeds the usual 80% target.
+    const target = Math.max(this.maxBytes * 0.8, newestBytes);
     for (const [key, row] of this.rows.entries()) {
       if (this.totalBytes <= target) break;
       this.rows.delete(key);

@@ -11,7 +11,6 @@ import { imageSize } from "./web/image";
 type PaseoApi = PluginHandlerContext["paseo"];
 
 export const MAX_DATA_BYTES = 2 * 1024 * 1024;
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
 const BB_STORAGE_PREFIX = "$BB_THREAD_STORAGE/";
@@ -273,12 +272,13 @@ export function loadAgentImage(
   paseo: PaseoApi,
   agentId: string,
   requested: string,
+  maxImageBytes: number,
 ): Promise<LoadedImage> {
   return loadMediaWith(
     (target, maxBytes) => readAgentFile(paseo, agentId, target, maxBytes),
     requested,
     IMAGE_TYPES,
-    MAX_IMAGE_BYTES,
+    maxImageBytes,
     "images",
   );
 }
@@ -424,8 +424,8 @@ export function loadGalleryFile(requested: string, { raw = false }: { raw?: bool
   return loadWith(readGalleryFile, requested, raw);
 }
 
-export function loadGalleryImage(requested: string): Promise<LoadedImage> {
-  return loadMediaWith(readGalleryFile, requested, IMAGE_TYPES, MAX_IMAGE_BYTES, "images");
+export function loadGalleryImage(requested: string, maxImageBytes: number): Promise<LoadedImage> {
+  return loadMediaWith(readGalleryFile, requested, IMAGE_TYPES, maxImageBytes, "images");
 }
 
 export function loadGalleryAudio(requested: string): Promise<LoadedImage> {

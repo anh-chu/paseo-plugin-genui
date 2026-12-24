@@ -324,7 +324,7 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
       const dirSymlink = await loadAgentFile(mockPaseo, "agent_symlink_test", "linked-dir/secret.txt", { raw: true });
       expect(dirSymlink.ok).toBe(false);
 
-      const imageSymlink = await loadAgentImage(mockPaseo, "agent_symlink_test", "report.png");
+      const imageSymlink = await loadAgentImage(mockPaseo, "agent_symlink_test", "report.png", 1024);
       expect(imageSymlink.ok).toBe(false);
 
       const audioSymlink = await loadAgentAudio(mockPaseo, "agent_symlink_test", "report.wav");
