@@ -64,6 +64,16 @@ export function setQueued(agentId: string, id: string, text: string | null): voi
   write(agentId, next);
 }
 
+/** Removes only the exact queued entries that were sent, preserving items added or replaced in flight. */
+export function removeQueued(agentId: string, sent: readonly QueuedReply[]): void {
+  if (sent.length === 0) return;
+  const current = queueOf(agentId);
+  if (current.length === 0) return;
+  const sentSet = new Set(sent);
+  const remaining = current.filter((item) => !sentSet.has(item));
+  if (remaining.length !== current.length) write(agentId, remaining.length === 0 ? EMPTY : remaining);
+}
+
 export function clearQueue(agentId: string): void {
   if (queueOf(agentId).length > 0) write(agentId, EMPTY);
 }

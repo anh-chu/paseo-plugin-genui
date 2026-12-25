@@ -19,7 +19,7 @@ import { useAudioLoader, useImageLoader, useLoadedData, useTextLoader, type File
 import { appTitle } from "../shared/logic/app-title";
 import { composeReply } from "../shared/logic/reply";
 import { RenderNodes } from "./render";
-import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
+import { queueOf, removeQueued, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
 import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
 import { UiRuntimeContext, useTypography, type UiRuntime } from "./runtime";
 import { Text, TypographyProvider } from "./typography";
@@ -144,12 +144,14 @@ export function LiveUi({
           setQueued(id, queued ? null : action.text);
           return;
         }
-        case "send":
+        case "send": {
+          const sent = queueOf(queueAgent);
           await answerThenDeliver(answer, action.text, storeAnswer, () =>
-            send(composeReply(queueOf(queueAgent).map((item) => item.text), action.text)),
+            send(composeReply(sent.map((item) => item.text), action.text)),
           );
-          clearQueue(queueAgent);
+          removeQueued(queueAgent, sent);
           return;
+        }
         case "openUrl":
           await openExternalUrl(action.url);
           return;
