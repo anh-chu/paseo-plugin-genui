@@ -19,7 +19,8 @@ import { useAudioLoader, useImageLoader, useLoadedData, useTextLoader, type File
 import { appTitle } from "../shared/logic/app-title";
 import { composeReply } from "../shared/logic/reply";
 import { RenderNodes } from "./render";
-import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
+import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue, type DraftHandlers } from "./reply-queue";
+import { QueueDraftButton } from "./queue-pill";
 import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
 import { UiRuntimeContext, useTypography, type UiRuntime } from "./runtime";
 import { Text, TypographyProvider } from "./typography";
@@ -52,6 +53,8 @@ export function LiveUi({
   stateKey,
   data,
   send,
+  onDraft,
+  onFocusInput,
   openFile,
   loadImage,
   readText,
@@ -64,7 +67,7 @@ export function LiveUi({
   compact,
   platform,
   footerLabel,
-}: {
+}: Partial<DraftHandlers> & {
   program: Program;
   compileDiagnostics: readonly Diagnostic[];
   source: string;
@@ -235,6 +238,9 @@ export function LiveUi({
           <View style={{ gap: compact ? 8 : 10, minWidth: 0 }}>
             <RenderNodes nodes={roots} isolate />
           </View>
+          {onDraft && queue.some((item) => item.id.startsWith(`${queuePrefix}:`)) ? (
+            <QueueDraftButton agentId={queueAgent} theme={theme} onDraft={onDraft} onFocusInput={onFocusInput} />
+          ) : null}
           <SourceFooter
             source={source}
             diagnostics={allDiagnostics}
@@ -453,13 +459,15 @@ export function SpecBlockView({
   stateKey,
   scope,
   send,
+  onDraft,
+  onFocusInput,
   openFile,
   playAudio,
   theme,
   compact,
   platform,
   footerLabel,
-}: {
+}: Partial<DraftHandlers> & {
   code: string;
   complete: boolean;
   stateKey: string;
@@ -540,6 +548,8 @@ export function SpecBlockView({
       stateKey={stateKey}
       data={data}
       send={send}
+      onDraft={onDraft}
+      onFocusInput={onFocusInput}
       openFile={openFile}
       loadImage={loadImage}
       readText={readText}

@@ -1,16 +1,35 @@
 // A composer pill per chat whose reply queue has items: open it to review the
-// queued parts, then send them or clear them.
+// queued parts, then send them, draft them or clear them.
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { PluginButtonContentProps, PluginButtonRegistration } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/react-native";
+import { Icon, useToast } from "@getpaseo/plugin/client/react-native";
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { composeReply } from "../shared/logic/reply";
-import { clearQueue, knownQueueAgents, queueOf, setQueued, subscribeQueues, useReplyQueue } from "./reply-queue";
+import { clearQueue, draftQueuedReply, knownQueueAgents, queueOf, setQueued, subscribeQueues, useReplyQueue, type DraftHandlers } from "./reply-queue";
 import { useTypography } from "./runtime";
 import { Text, TypographyProvider } from "./typography";
 
-export function registerQueuePills(client: PluginClientContext): () => void {
+// The plugin still builds against the 0.14 SDK, before client.composers.
+interface ReplyComposer {
+  readonly prompt: string;
+  setPrompt(text: string): void;
+  focus(): Promise<void>;
+}
+
+export function composerDraftHandlers(composer: ReplyComposer): DraftHandlers {
+  return {
+    onDraft(text) {
+      const current = composer.prompt.trimEnd();
+      composer.setPrompt(current ? `${current}\n\n${text}` : text);
+    },
+    onFocusInput: () => composer.focus(),
+  };
+}
+
+export function registerQueuePills(client: PluginClientContext & {
+  composers?(selector: { agentId: string }): readonly ReplyComposer[];
+}): () => void {
   const pills = new Map<string, PluginButtonRegistration>();
   const pending = new Set<string>();
 
@@ -52,7 +71,11 @@ export function registerQueuePills(client: PluginClientContext): () => void {
           behavior: {
             kind: "popover",
             Content: (props) => (
-              <QueuePopover {...props} send={(text) => client.paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "steer" })} />
+              <QueuePopover
+                {...props}
+                composer={client.composers?.({ agentId })[0]}
+                send={(text) => client.paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "steer" })}
+              />
             ),
           },
         },
@@ -69,13 +92,43 @@ export function registerQueuePills(client: PluginClientContext): () => void {
   };
 }
 
+export function QueueDraftButton({ agentId, theme, close, ...handlers }: DraftHandlers & {
+  agentId: string;
+  theme: PluginButtonContentProps["theme"];
+  close?: () => void;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = React.useState(false);
+  const insert = async () => {
+    setBusy(true);
+    try {
+      if (await draftQueuedReply(agentId, handlers)) close?.();
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={busy}
+      onPress={insert}
+      style={{ alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: theme.colors.surface2 }}
+    >
+      <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>Put in input</Text>
+    </Pressable>
+  );
+}
+
 function QueuePopover({
   theme,
   layout,
   close,
   send,
+  composer,
   ...context
-}: PluginButtonContentProps & { send(text: string): Promise<void> }) {
+}: PluginButtonContentProps & { send(text: string): Promise<void>; composer?: ReplyComposer }) {
   const agentId = context.context === "agent" ? context.agentId : null;
   const queue = useReplyQueue(agentId);
   const typography = useTypography(theme, layout.platform);
@@ -94,7 +147,7 @@ function QueuePopover({
         </View>
       ))}
       </ScrollView>
-      <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 4 }}>
         <Pressable
           accessibilityRole="button"
           onPress={() => {
@@ -107,6 +160,9 @@ function QueuePopover({
         >
           <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>Send now</Text>
         </Pressable>
+        {composer ? (
+          <QueueDraftButton agentId={agentId} theme={theme} close={close} {...composerDraftHandlers(composer)} />
+        ) : null}
         <Pressable
           accessibilityRole="button"
           onPress={() => {
