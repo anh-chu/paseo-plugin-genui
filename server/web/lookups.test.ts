@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Fetched, Posted } from "./net";
 
 const safeGetMock = vi.hoisted(() => vi.fn<(url: string) => Promise<Fetched>>());
-const safePostJsonMock = vi.hoisted(() => vi.fn<() => Promise<Posted>>());
+const safePostJsonMock = vi.hoisted(() => vi.fn<typeof import("./net").safePostJson>());
 
 vi.mock("./net", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./net")>();
@@ -86,6 +86,54 @@ beforeEach(() => {
 function autoLookups(resolveKey: () => Promise<string | null>) {
   return createWebLookups(async () => true, () => true, async () => "auto", resolveKey);
 }
+
+describe("DeepSeek key snapshot", () => {
+  const authOf = (call: number) => safePostJsonMock.mock.calls[call]?.[2].headers?.authorization;
+
+  it("reads the key once per auto search and reuses it across bucket, chain and retries, never in the cache key", async () => {
+    const resolveKey = vi
+      .fn<() => Promise<string | null>>()
+      .mockResolvedValueOnce("secret-A")
+      .mockResolvedValue("secret-B");
+    safePostJsonMock
+      .mockResolvedValueOnce({ ok: false, error: "the server answered 503", status: 503 })
+      .mockResolvedValue(deepseekHit("DeepSeek sunset"));
+    const web = autoLookups(resolveKey);
+    const first = await web.search("sunset over the lake");
+    expect(first.ok && first.image.title).toBe("DeepSeek sunset");
+    expect(resolveKey).toHaveBeenCalledTimes(1);
+    expect(authOf(0)).toBe("Bearer secret-A");
+    expect(authOf(1)).toBe("Bearer secret-A");
+    expect(JSON.stringify(first)).not.toContain("secret-A");
+    expect(JSON.stringify(first)).not.toContain("secret-B");
+    // A rotated key is the same bucket (availability only), so the second
+    // search is served from cache with no new POST.
+    const second = await web.search("sunset over the lake");
+    expect(second.ok && second.image.title).toBe("DeepSeek sunset");
+    expect(resolveKey).toHaveBeenCalledTimes(2);
+    expect(safePostJsonMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses a null snapshot for bucket and chain even if a key appears right after", async () => {
+    const resolveKey = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce(null).mockResolvedValue("secret-A");
+    safeGetMock.mockResolvedValue(commonsPage("Commons sunset"));
+    const web = autoLookups(resolveKey);
+    const first = await web.search("sunset over the lake");
+    expect(first.ok && first.image.title).toContain("Commons");
+    expect(resolveKey).toHaveBeenCalledTimes(1);
+    expect(safePostJsonMock).not.toHaveBeenCalled();
+  });
+
+  it("never reads the key for Commons-only or when lookups are off", async () => {
+    const resolveKey = vi.fn<() => Promise<string | null>>().mockResolvedValue("secret-A");
+    safeGetMock.mockResolvedValue(commonsPage("Commons sunset"));
+    const commons = createWebLookups(async () => true, () => true, async () => "commons", resolveKey);
+    expect((await commons.search("sunset")).ok).toBe(true);
+    const off = createWebLookups(async () => false, () => false, async () => "auto", resolveKey);
+    expect(await off.search("sunset")).toMatchObject({ ok: false, off: true });
+    expect(resolveKey).not.toHaveBeenCalled();
+  });
+});
 
 describe("auto cache buckets", () => {
   it("stops serving a cached Commons hit once a DeepSeek key appears", async () => {

@@ -149,15 +149,6 @@ export function createWebLookups(
     return result;
   }
 
-  /** The plumbing every image-search driver runs on. */
-  const searchContext: ImageSearchContext = {
-    apiGet,
-    throughApiLimiter: (task) => api(task),
-    resolveDeepseekKey: () => resolveDeepseekKey(),
-    sleep,
-    parseJson,
-  };
-
   async function image(input: string): Promise<WebImage> {
     if (!(await isEnabled())) return OFF;
     let url: string;
@@ -193,13 +184,25 @@ export function createWebLookups(
     const normalized = normalize(query);
     if (normalized === "") return { ok: false, error: "the search is empty" };
     const provider = await getImageProvider();
+    // One key snapshot per search (null included): the cache bucket, the
+    // provider chain and every driver attempt/retry below read this same
+    // value, so a key appearing/vanishing/rotating mid-search cannot split
+    // one search across two configurations. Commons-only never reads a key
+    // (and the off check above already returned), so neither pays that read.
+    const deepseekKey = provider === "commons" ? null : await resolveDeepseekKey();
     // Cache buckets are per effective provider chain: a Commons hit cached
     // for 30 days must not shadow a query once a DeepSeek key appears (auto
     // mode), nor a DeepSeek hit outlive its links. Only key availability
     // goes into the bucket, never the credential itself.
-    const bucket =
-      provider === "auto" ? ((await resolveDeepseekKey()) !== null ? "auto-deepseek" : "auto-commons") : provider;
+    const bucket = provider === "auto" ? (deepseekKey !== null ? "auto-deepseek" : "auto-commons") : provider;
     const key = `search:${bucket}:${normalized}`;
+    const searchContext: ImageSearchContext = {
+      apiGet,
+      throughApiLimiter: (task) => api(task),
+      resolveDeepseekKey: async () => deepseekKey,
+      sleep,
+      parseJson,
+    };
     const notFound: WebFailure = { ok: false, error: `no photo found for “${query.trim()}”` };
     return once(key, async (): Promise<WebSearch> => {
       const hit = cached(key);
