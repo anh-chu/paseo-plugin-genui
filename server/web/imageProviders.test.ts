@@ -114,6 +114,28 @@ describe("commonsDriver", () => {
     expect(result.founds[0].sourceUrl).toContain("commons.wikimedia.org");
   });
 
+  const QUERY = "modern cafe timber facade windows storefront";
+  const emptyPage = { ok: true, status: 200, url: "https://commons.wikimedia.org/", headers: {}, body: Buffer.from(JSON.stringify({ query: { pages: [] } })) } as Fetched;
+
+  it("stops after a fetch failure instead of trying simpler variants", async () => {
+    const apiGet = vi
+      .fn<ImageSearchContext["apiGet"]>()
+      .mockResolvedValueOnce(emptyPage)
+      .mockResolvedValueOnce({ ok: false, error: "the server answered 403" });
+    const result = await commonsDriver.search(QUERY, ctx({ apiGet }));
+    expect(result.answered).toBe(false);
+    expect(result.failure?.error).toContain("403");
+    expect(apiGet).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports busy-exhausted as unanswered even after an earlier empty variant", async () => {
+    const busy = { ok: true, status: 200, url: "https://commons.wikimedia.org/", headers: {}, body: Buffer.from(JSON.stringify({ error: { code: "cirrussearch-too-busy-error" } })) } as Fetched;
+    const apiGet = vi.fn<ImageSearchContext["apiGet"]>().mockResolvedValueOnce(emptyPage).mockResolvedValue(busy);
+    const result = await commonsDriver.search(QUERY, ctx({ apiGet }));
+    expect(result.answered).toBe(false);
+    expect(result.failure?.error).toContain("search is busy");
+  });
+
   it("treats a Commons error body under HTTP 200 as busy, not an answer", async () => {
     const busy = { error: { code: "cirrussearch-too-busy-error" } };
     const result = await commonsDriver.search(

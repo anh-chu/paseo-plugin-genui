@@ -131,34 +131,38 @@ export const commonsDriver: ImageSearchDriver = {
     return true;
   },
   async search(query, ctx) {
-    let lastFailure: DriverFailure | null = null;
-    let answered = false;
     for (const variant of searchVariants(query)) {
+      let busyFailure: DriverFailure | null = null;
       // A Commons `error` body under HTTP 200 (e.g. cirrussearch-too-busy)
-      // is not an answer: back off and retry the same variant, and never
-      // let it be recorded as a miss.
+      // is not an answer: back off and retry the same variant.
       for (const waitMs of [0, 1_500, 3_500, 7_000]) {
         if (waitMs > 0) await ctx.sleep(waitMs);
         const fetched = await ctx.apiGet(searchUrl(variant));
         if (!fetched.ok) {
-          lastFailure = failure(fetched.error);
-          break;
+          // apiGet already retried transient failures; trying simpler
+          // variants against the same broken service only multiplies wasted
+          // requests (and limiter time). Report the failure instead — an
+          // earlier variant's empty answer must not turn this into a miss.
+          return { answered: false, founds: [], failure: failure(fetched.error), ttlMs: COMMONS_SEARCH_TTL_MS };
         }
         const parsed = ctx.parseJson(fetched.body);
         const apiError = commonsError(parsed);
         if (apiError !== null) {
-          lastFailure = failure(`search is busy (${apiError})`);
+          busyFailure = failure(`search is busy (${apiError})`);
           continue;
         }
-        answered = true;
         const picked = pickImage(parsed);
         if (picked !== null) return { answered: true, founds: [picked], failure: null, ttlMs: COMMONS_SEARCH_TTL_MS };
+        busyFailure = null;
         break;
       }
-      // Busy on every retry: other variants would hit the same wall.
-      if (!answered && lastFailure !== null && lastFailure.error.startsWith("search is busy")) break;
+      // Exhausted busy retries: other variants would hit the same wall.
+      // Report unanswered even if an earlier variant answered empty, so the
+      // caller preserves any remembered photo instead of caching a miss.
+      if (busyFailure !== null) return { answered: false, founds: [], failure: busyFailure, ttlMs: COMMONS_SEARCH_TTL_MS };
     }
-    return { answered, founds: [], failure: lastFailure, ttlMs: COMMONS_SEARCH_TTL_MS };
+    // Every variant answered and none had a qualifying photo.
+    return { answered: true, founds: [], failure: null, ttlMs: COMMONS_SEARCH_TTL_MS };
   },
 };
 

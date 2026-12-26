@@ -193,9 +193,12 @@ export function createWebLookups(
     const normalized = normalize(query);
     if (normalized === "") return { ok: false, error: "the search is empty" };
     const provider = await getImageProvider();
-    // Cache buckets are per provider choice: a Commons hit cached for 30 days
-    // must not serve a DeepSeek-only config, nor a DeepSeek hit outlive its links.
-    const bucket = provider === "commons" ? "commons" : provider === "deepseek" ? "deepseek" : "auto";
+    // Cache buckets are per effective provider chain: a Commons hit cached
+    // for 30 days must not shadow a query once a DeepSeek key appears (auto
+    // mode), nor a DeepSeek hit outlive its links. Only key availability
+    // goes into the bucket, never the credential itself.
+    const bucket =
+      provider === "auto" ? ((await resolveDeepseekKey()) !== null ? "auto-deepseek" : "auto-commons") : provider;
     const key = `search:${bucket}:${normalized}`;
     const notFound: WebFailure = { ok: false, error: `no photo found for “${query.trim()}”` };
     return once(key, async (): Promise<WebSearch> => {
@@ -218,7 +221,7 @@ export function createWebLookups(
       }
       let founds: FoundImage[] = [];
       let failure: WebFailure | null = null;
-      let answered = false;
+      let failed = false;
       let foundTtlMs: number = COMMONS_SEARCH_TTL_MS;
       // Walk the configured provider chain (DeepSeek first in auto mode when
       // a key is available, Commons as the floor): a driver that answers
@@ -226,15 +229,21 @@ export function createWebLookups(
       // missing key never leaves the chat without a photo.
       for (const driver of await imageSearchChain(provider, searchContext)) {
         const attempt = await driver.search(normalized, searchContext);
-        answered ||= attempt.answered;
-        if (attempt.failure !== null) failure = attempt.failure;
+        if (attempt.failure !== null) {
+          failure = attempt.failure;
+          failed = true;
+        }
         if (attempt.founds.length > 0) {
           founds = attempt.founds;
           foundTtlMs = attempt.ttlMs;
           break;
         }
       }
-      if (founds.length === 0 && !answered && failure !== null) {
+      // No photo and some provider failed: an empty answer from another
+      // provider does not prove there is no photo. Keep any remembered
+      // photo, else surface the failure uncached so a later retry can
+      // succeed; only a round where every provider answered earns a miss.
+      if (founds.length === 0 && failed && failure !== null) {
         return remembered !== null && remembered.length > 0 ? { ok: true, image: remembered[0], images: remembered } : failure;
       }
       store(() =>

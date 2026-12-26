@@ -75,7 +75,9 @@ export function ImageSearch({ props }: { props: Props }) {
   const move = (delta: number) => setIndex((value) => Math.max(0, Math.min(images.length - 1, value + delta)));
   const pagerButton = (glyph: string, label: string, enabled: boolean, delta: number) => (
     <Pressable
+      accessibilityRole="button"
       accessibilityLabel={label}
+      disabled={!enabled}
       onPress={enabled ? () => move(delta) : undefined}
       style={{
         width: 30,
@@ -95,7 +97,8 @@ export function ImageSearch({ props }: { props: Props }) {
 
   return (
     <View style={{ gap: 4 }}>
-      <LoadedImageView src={current.url} alt={alt} height={height} />
+      {/* Keyed by URL: LoadedImageView keeps its previous image (and zoom) while the next loads, which would show the old photo under the new caption. */}
+      <LoadedImageView key={current.url} src={current.url} alt={alt} height={height} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         <ExternalLink href={current.sourceUrl}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
