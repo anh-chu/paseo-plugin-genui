@@ -37,10 +37,14 @@ type ParsedDiagram =
 
 type DrawableDiagram = Exclude<ParsedDiagram, { kind: "unsupported" }>;
 
-function parseDiagram(source: string): ParsedDiagram {
+function parseDiagram(source: string, details: readonly DiagramDetail[]): ParsedDiagram {
   const flow = parseFlowchart(source);
   if (flow && flow.nodes.length > 0) {
-    return { kind: "flow", layout: layoutFlowchart(flow), skipped: flow.skipped };
+    const boldIds =
+      details.length > 0
+        ? new Set(flow.nodes.filter((n) => detailFor(details, n.id, n.label) !== null).map((n) => n.id))
+        : undefined;
+    return { kind: "flow", layout: layoutFlowchart(flow, { boldIds }), skipped: flow.skipped };
   }
   const sequence = parseSequence(source);
   if (sequence && sequence.participants.length > 0) {
@@ -53,7 +57,7 @@ export function Diagram({ props }: { props: Props }) {
   const { theme, monoFont, compact } = useUiRuntime();
   const source = text(props.mermaid);
   const details = useMemo(() => parseDetails(props.details) ?? [], [props.details]);
-  const parsed = useMemo(() => parseDiagram(source), [source]);
+  const parsed = useMemo(() => parseDiagram(source, details), [source, details]);
   const [selectedDetail, setSelectedDetail] = useState<DiagramDetail | null>(null);
   const [showCode, setShowCode] = useState(false);
   const [popped, setPopped] = useState(false);

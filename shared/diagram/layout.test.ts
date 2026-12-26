@@ -164,6 +164,13 @@ describe("measureNode", () => {
       height: 71,
     });
   });
+
+  it("adds horizontal room for bold detail nodes", () => {
+    const regular = measureNode({ id: "n", label: "prices_sources.py", shape: "rect" });
+    const bold = measureNode({ id: "n", label: "prices_sources.py", shape: "rect" }, true);
+    expect(bold.width).toBeGreaterThan(regular.width);
+    expect(bold.height).toBe(regular.height);
+  });
 });
 
 describe("nodeLineLimit", () => {
@@ -176,8 +183,10 @@ describe("nodeLineLimit", () => {
 describe("measureEdgeLabel", () => {
   it("leaves the text more room than its estimate after padding", () => {
     for (const label of ["实际看到被挡住", "全角記号：（括弧）「引用」", "中英混排 mixed label", "ok"]) {
-      const room = measureEdgeLabel(label).width - EDGE_LABEL_PADDING * 2;
+      const measured = measureEdgeLabel(label);
+      const room = measured.width - EDGE_LABEL_PADDING * 2;
       expect(room, label).toBeGreaterThan(textWidth(label, EDGE_LABEL_FONT));
+      expect(measured.height, label).toBeGreaterThanOrEqual(20);
     }
   });
 });

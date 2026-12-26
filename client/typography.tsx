@@ -43,10 +43,11 @@ function flattenTextStyle<T extends TextStyle>(style: StyleProp<T>): TextStyle |
   return typeof style === "object" ? (style as TextStyle) : undefined;
 }
 
-function resolveTextStyle<T extends TextStyle>(
+export function resolveTextStyle<T extends TextStyle>(
   style: StyleProp<T>,
   typography: HostTypography,
   inMono: boolean,
+  allowFontScaling?: boolean,
 ): { style: StyleProp<T>; isMono: boolean } {
   const flat = flattenTextStyle(style);
   const hasExplicitFontFamily =
@@ -59,7 +60,7 @@ function resolveTextStyle<T extends TextStyle>(
   const scale = isMono || (inMono && !hasExplicitFontFamily)
     ? typography.codeScale
     : typography.bodyScale;
-  const needsScale = hasFontSize && scale !== 1;
+  const needsScale = allowFontScaling !== false && hasFontSize && scale !== 1;
 
   if (!needsUiFont && !needsScale) {
     return { style, isMono };
@@ -81,19 +82,19 @@ function resolveTextStyle<T extends TextStyle>(
 }
 
 export const Text = forwardRef<RNText, TextProps>(function ScaledText(
-  { style, children, ...rest },
+  { style, children, allowFontScaling, ...rest },
   ref,
 ) {
   const typography = useTypographyContext();
   const inMono = useContext(InMonoContext);
-  const resolved = resolveTextStyle(style, typography, inMono);
+  const resolved = resolveTextStyle(style, typography, inMono, allowFontScaling);
   const content = resolved.isMono ? (
     <InMonoContext.Provider value={true}>{children}</InMonoContext.Provider>
   ) : (
     children
   );
   return (
-    <RNText ref={ref} {...rest} style={resolved.style}>
+    <RNText ref={ref} allowFontScaling={allowFontScaling} {...rest} style={resolved.style}>
       {content}
     </RNText>
   );
