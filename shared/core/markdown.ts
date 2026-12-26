@@ -1010,8 +1010,18 @@ function searchedImage(query: string, alt: string, caption = ""): string {
   const image = found ? remoteImage(found.url, alt) : null;
   const source = found ? webUrl(found.sourceUrl, ["https:"]) : null;
   if (!found || image === null || source === null) return `🖼 ${caption || alt}`;
-  const credit = `${found.creator}, ${found.license}`.replace(/[*_`[\]\\]/g, "\\$&");
-  return [image, caption, `_Photo: ${credit}, ${link("Wikimedia Commons", source)}_`].filter((line) => line !== "").join("  \n");
+  // Commons results credit their file page; other providers (DeepSeek) have
+  // no licence, so the credit is whatever creator was reported, if any.
+  let host = "";
+  try {
+    host = new URL(source).hostname;
+  } catch {
+    host = "";
+  }
+  const sourceLabel = host.endsWith("wikimedia.org") ? "Wikimedia Commons" : "source page";
+  const credit = [found.creator, found.license].filter((part) => part !== "").join(", ").replace(/[*_`[\]\\]/g, "\\$&");
+  const creditLine = `_Photo: ${credit === "" ? "" : `${credit}, `}${link(sourceLabel, source)}_`;
+  return [image, caption, creditLine].filter((line) => line !== "").join("  \n");
 }
 
 /** One Gallery item: a path, an https URL, or `{src|query, caption?}`. */

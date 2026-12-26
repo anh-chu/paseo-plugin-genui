@@ -18,6 +18,9 @@ export function ImageSearch({ props }: { props: Props }) {
   const alt = optionalText(props.alt) ?? query;
   const aspect = optionalText(props.aspect) ?? "wide";
   const found = useImageSearch(query);
+  const [index, setIndex] = useState(0);
+  // A new query (the spec re-renders while streaming) starts at the best match.
+  useEffect(() => setIndex(0), [query]);
   const height = aspect === "tall" ? 260 : aspect === "square" ? 220 : 180;
 
   if (!query.trim()) return <ErrorLine message="ImageSearch query is empty" />;
@@ -61,21 +64,59 @@ export function ImageSearch({ props }: { props: Props }) {
     );
   }
 
+  // `images` is every candidate worth showing (DeepSeek returns several);
+  // `image` stays the best match for older servers that send only that.
+  const images = found.images.length > 0 ? found.images : [found.image];
+  const shown = Math.min(index, images.length - 1);
+  const current = images[shown];
+  // Gallery tiles pass single:"true" — they are small, sit inside a pressable
+  // that opens the lightbox, and already show several photos in the grid.
+  const switchable = images.length > 1 && optionalText(props.single) !== "true";
+  const move = (delta: number) => setIndex((value) => Math.max(0, Math.min(images.length - 1, value + delta)));
+  const pagerButton = (glyph: string, label: string, enabled: boolean, delta: number) => (
+    <Pressable
+      accessibilityLabel={label}
+      onPress={enabled ? () => move(delta) : undefined}
+      style={{
+        width: 30,
+        height: 26,
+        borderRadius: 6,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface2,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: enabled ? 1 : 0.35,
+      }}
+    >
+      <Text style={{ color: theme.colors.foreground, fontSize: 15, lineHeight: 17 }}>{glyph}</Text>
+    </Pressable>
+  );
+
   return (
     <View style={{ gap: 4 }}>
-      <LoadedImageView src={found.image.url} alt={alt} height={height} />
+      <LoadedImageView src={current.url} alt={alt} height={height} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        <ExternalLink href={found.image.sourceUrl}>
+        <ExternalLink href={current.sourceUrl}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-            {found.image.title}
+            {current.title}
           </Text>
         </ExternalLink>
-        {found.image.creator || found.image.license ? (
+        {current.creator || current.license ? (
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-            · {[found.image.creator, found.image.license].filter(Boolean).join(" · ")}
+            · {[current.creator, current.license].filter(Boolean).join(" · ")}
           </Text>
         ) : null}
       </View>
+      {switchable ? (
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          {pagerButton("‹", "Previous photo", shown > 0, -1)}
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+            {shown + 1} / {images.length}
+          </Text>
+          {pagerButton("›", "Next photo", shown + 1 < images.length, 1)}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -172,7 +213,7 @@ export function Gallery({ props }: { props: Props }) {
               }}
             >
               {item.query ? (
-                <ImageSearch props={{ query: item.query, alt: item.caption ?? item.query }} />
+                <ImageSearch props={{ query: item.query, alt: item.caption ?? item.query, single: "true" }} />
               ) : item.src ? (
                 <LoadedImageView src={item.src} alt={item.caption} height={150} zoomable={false} />
               ) : null}

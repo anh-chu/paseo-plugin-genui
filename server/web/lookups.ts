@@ -1,9 +1,17 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebCache, type CacheEntry } from "./cache";
-import { commonsError, foundImageSchema, pickImage, searchUrl, searchVariants, type FoundImage } from "./commons";
+import { foundImageSchema, type FoundImage } from "./commons";
+import { deepseekKeyFromEnv } from "./deepseek";
 import { geocodeUrl, locatedSchema, pickLocation, type Located } from "./geocode";
 import { declaresImage, imageSize, sniffImage } from "./image";
+import {
+  COMMONS_SEARCH_TTL_MS,
+  imageSearchChain,
+  isTransient,
+  type ImageSearchContext,
+} from "./imageProviders";
 import { safeGet, type Fetched, type GetOptions } from "./net";
+import type { ImageSearchProvider } from "../../shared/settings";
 
 export const MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024;
 const CACHE_BYTES = 64 * 1024 * 1024;
@@ -21,7 +29,8 @@ export type WebFailure = { readonly ok: false; readonly error: string; readonly 
 export type WebImage =
   | { readonly ok: true; readonly dataUrl: string; readonly width?: number; readonly height?: number }
   | WebFailure;
-export type WebSearch = { readonly ok: true; readonly image: FoundImage } | WebFailure;
+/** `image` is always the first of `images` (the best match); `images` carries every candidate worth switching between. */
+export type WebSearch = { readonly ok: true; readonly image: FoundImage; readonly images: FoundImage[] } | WebFailure;
 export type WebPlace = ({ readonly ok: true } & Located) | WebFailure;
 
 const OFF: WebFailure = {
@@ -47,15 +56,6 @@ function limiter(max: number): <T>(task: () => Promise<T>) => Promise<T> {
 
 function loadedImage(mime: string, body: Buffer): WebImage {
   return { ok: true, dataUrl: `data:${mime};base64,${body.toString("base64")}`, ...imageSize(body) };
-}
-
-/** Whether a fetch failure is worth retrying: timeouts and Commons 429/5xx (incl. maxlag). */
-function isTransient(error: string): boolean {
-  return (
-    error === "the request timed out" ||
-    error.includes("stopped responding") ||
-    /the server answered (429|502|503|504)\b/.test(error)
-  );
 }
 
 function parseJson(body: Buffer): unknown {
@@ -85,7 +85,12 @@ export interface WebLookups {
   isOn(): boolean;
 }
 
-export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: () => boolean): WebLookups {
+export function createWebLookups(
+  isEnabled: () => Promise<boolean>,
+  isOnSync: () => boolean,
+  getImageProvider: () => Promise<ImageSearchProvider> = async () => "auto",
+  resolveDeepseekKey: () => Promise<string | null> = async () => deepseekKeyFromEnv(process.env),
+): WebLookups {
   const cache = new WebCache(CACHE_BYTES);
   const inFlight = new Map<string, Promise<unknown>>();
 
@@ -144,6 +149,15 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
     return result;
   }
 
+  /** The plumbing every image-search driver runs on. */
+  const searchContext: ImageSearchContext = {
+    apiGet,
+    throughApiLimiter: (task) => api(task),
+    resolveDeepseekKey: () => resolveDeepseekKey(),
+    sleep,
+    parseJson,
+  };
+
   async function image(input: string): Promise<WebImage> {
     if (!(await isEnabled())) return OFF;
     let url: string;
@@ -178,58 +192,60 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
     if (!(await isEnabled())) return OFF;
     const normalized = normalize(query);
     if (normalized === "") return { ok: false, error: "the search is empty" };
-    const key = `search:${normalized}`;
+    const provider = await getImageProvider();
+    // Cache buckets are per provider choice: a Commons hit cached for 30 days
+    // must not serve a DeepSeek-only config, nor a DeepSeek hit outlive its links.
+    const bucket = provider === "commons" ? "commons" : provider === "deepseek" ? "deepseek" : "auto";
+    const key = `search:${bucket}:${normalized}`;
     const notFound: WebFailure = { ok: false, error: `no photo found for “${query.trim()}”` };
     return once(key, async (): Promise<WebSearch> => {
       const hit = cached(key);
-      const parsed = hit === null ? null : foundImageSchema.nullable().safeParse(metaOf(hit).image);
-      const remembered = parsed?.success ? parsed.data : null;
-      if (hit !== null && !hit.expired && parsed?.success) {
-        return remembered === null ? notFound : { ok: true, image: remembered };
+      // Entries written before multi-image results carry a single `image`;
+      // read those as a one-photo list so the cache survives the upgrade.
+      const meta = hit === null ? {} : metaOf(hit);
+      const listParsed = foundImageSchema.array().nullable().safeParse(meta.images);
+      const singleParsed = foundImageSchema.nullable().safeParse(meta.image);
+      const remembered: FoundImage[] | null = listParsed.success
+        ? listParsed.data
+        : singleParsed.success
+          ? singleParsed.data === null
+            ? null
+            : [singleParsed.data]
+          : null;
+      const rememberedOk = listParsed.success || singleParsed.success;
+      if (hit !== null && !hit.expired && rememberedOk) {
+        return remembered === null || remembered.length === 0 ? notFound : { ok: true, image: remembered[0], images: remembered };
       }
-      // Try the query as given, then progressively simpler variants
-      // (searchVariants): a long prompt-style query that matches nothing on
-      // Commons still finds a photo once descriptors are dropped.
-      let found: FoundImage | null = null;
+      let founds: FoundImage[] = [];
       let failure: WebFailure | null = null;
       let answered = false;
-      for (const variant of searchVariants(normalized)) {
-        // A Commons `error` body under HTTP 200 (e.g. cirrussearch-too-busy)
-        // is not an answer: back off and retry the same variant, and never
-        // let it be recorded as a miss.
-        for (const waitMs of [0, 1_500, 3_500, 7_000]) {
-          if (waitMs > 0) await sleep(waitMs);
-          const fetched = await apiGet(searchUrl(variant));
-          if (!fetched.ok) {
-            failure = fetched;
-            break;
-          }
-          const parsed = parseJson(fetched.body);
-          const apiError = commonsError(parsed);
-          if (apiError !== null) {
-            failure = { ok: false, error: `search is busy (${apiError})` };
-            continue;
-          }
-          answered = true;
-          found = pickImage(parsed);
+      let foundTtlMs: number = COMMONS_SEARCH_TTL_MS;
+      // Walk the configured provider chain (DeepSeek first in auto mode when
+      // a key is available, Commons as the floor): a driver that answers
+      // empty or fails falls through to the next one, so a paid outage or a
+      // missing key never leaves the chat without a photo.
+      for (const driver of await imageSearchChain(provider, searchContext)) {
+        const attempt = await driver.search(normalized, searchContext);
+        answered ||= attempt.answered;
+        if (attempt.failure !== null) failure = attempt.failure;
+        if (attempt.founds.length > 0) {
+          founds = attempt.founds;
+          foundTtlMs = attempt.ttlMs;
           break;
         }
-        if (found !== null) break;
-        // Busy on every retry: other variants would hit the same wall.
-        if (!answered && failure !== null && failure.error.startsWith("search is busy")) break;
       }
-      if (found === null && !answered && failure !== null) {
-        return remembered !== null ? { ok: true, image: remembered } : failure;
+      if (founds.length === 0 && !answered && failure !== null) {
+        return remembered !== null && remembered.length > 0 ? { ok: true, image: remembered[0], images: remembered } : failure;
       }
       store(() =>
         cache.put(
           key,
           Buffer.alloc(0),
-          JSON.stringify({ image: found }),
-          found === null ? MISS_TTL_MS : FOUND_TTL_MS,
+          JSON.stringify({ images: founds.length === 0 ? null : founds }),
+          founds.length === 0 ? MISS_TTL_MS : foundTtlMs,
         ),
       );
-      return found === null ? notFound : { ok: true, image: found };
+      return founds.length === 0 ? notFound : { ok: true, image: founds[0], images: founds };
     });
   }
 

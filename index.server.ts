@@ -64,6 +64,7 @@ import {
   readProjectThreads,
 } from "./server/project";
 import { renderUiTool } from "./server/render-tool";
+import { deepseekKeyFromEnv } from "./server/web/deepseek";
 import { createWebLookups } from "./server/web/lookups";
 
 const DEFAULT_DEMO_SPEC = `$seats = 10
@@ -96,6 +97,18 @@ export default function contribute(server: PluginServerContext) {
       return current.status === "ready" ? current.values.webLookups : true;
     },
     () => webLookupsEnabled,
+    async () => {
+      const current = await settings.read();
+      return current.status === "ready" ? current.values.imageSearchProvider : "auto";
+    },
+    // Key precedence: environment (ops-managed) > the settings field.
+    async () => {
+      const fromEnv = deepseekKeyFromEnv(process.env);
+      if (fromEnv !== null) return fromEnv;
+      const current = await settings.read();
+      const fromSettings = current.status === "ready" ? current.values.deepseekApiKey.trim() : "";
+      return fromSettings !== "" ? fromSettings : null;
+    },
   );
 
   const findImage = async (query: string) => {

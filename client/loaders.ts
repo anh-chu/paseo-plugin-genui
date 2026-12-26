@@ -206,7 +206,7 @@ export function useTextLoader(scope: FileScope): (path: string) => Promise<TextF
 }
 
 export type SearchResult =
-  | { readonly ok: true; readonly image: FoundImage }
+  | { readonly ok: true; readonly image: FoundImage; readonly images: readonly FoundImage[] }
   | { readonly ok: false; readonly error: string; readonly off?: boolean };
 
 const searchCache = new Map<string, Promise<SearchResult>>();
