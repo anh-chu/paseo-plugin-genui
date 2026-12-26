@@ -87,11 +87,13 @@ export const EDGE_LABEL_PADDING = 4;
  * pixel short ends the label in an ellipsis instead of wrapping it.
  */
 const EDGE_LABEL_SLACK = 6;
+const EDGE_LABEL_HEIGHT = 20;
+const BOLD_WIDTH_FACTOR = 1.08;
 
 export function measureEdgeLabel(label: string): { width: number; height: number } {
   return {
     width: Math.ceil(textWidth(label, EDGE_LABEL_FONT)) + EDGE_LABEL_PADDING * 2 + EDGE_LABEL_SLACK,
-    height: 16,
+    height: EDGE_LABEL_HEIGHT,
   };
 }
 
@@ -105,9 +107,10 @@ export function nodeLineLimit(label: string): number {
   return label.split("\n").length + 1;
 }
 
-export function measureNode(node: FlowNode): { width: number; height: number } {
+export function measureNode(node: FlowNode, bold = false): { width: number; height: number } {
   const lines = node.label.split("\n");
-  const longest = Math.max(...lines.map((line) => textWidth(line, NODE_FONT)), 0);
+  const rawLongest = Math.max(...lines.map((line) => textWidth(line, NODE_FONT)), 0);
+  const longest = bold ? rawLongest * BOLD_WIDTH_FACTOR : rawLongest;
   const width = Math.max(MIN_WIDTH, Math.ceil(longest) + PADDING_X * 2);
   const height = lines.length * LINE_HEIGHT + PADDING_Y * 2;
   // A diamond is a square rotated 45 degrees, so its box has to be square too:
@@ -201,7 +204,10 @@ export function orderLayers(
 
 const horizontal = (direction: Direction) => direction === "LR" || direction === "RL";
 
-export function layoutFlowchart(chart: Flowchart): FlowLayout {
+export function layoutFlowchart(
+  chart: Flowchart,
+  options?: { boldIds?: ReadonlySet<string> },
+): FlowLayout {
   // Edge labels render on one line; collapse line breaks from `<br>` here so
   // measurement and rendering agree.
   const edges = chart.edges.map((edge) =>
@@ -209,7 +215,8 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
   );
   const layers = assignLayers(chart.nodes, edges);
   const rows = orderLayers(chart.nodes, edges, layers);
-  const sizes = new Map(chart.nodes.map((node) => [node.id, measureNode(node)]));
+  const boldIds = options?.boldIds;
+  const sizes = new Map(chart.nodes.map((node) => [node.id, measureNode(node, boldIds?.has(node.id) ?? false)]));
   const byId = new Map(chart.nodes.map((node) => [node.id, node]));
   const across = horizontal(chart.direction);
 
