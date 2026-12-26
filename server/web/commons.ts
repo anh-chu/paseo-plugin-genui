@@ -29,6 +29,41 @@ export const THUMB_WIDTH = 1280;
 const CANDIDATES = 12;
 const MIN_WIDTH = 480;
 
+/**
+ * Words Commons file titles/descriptions rarely carry: articles, prompt-style
+ * filler and stacked style adjectives ("contemporary", "minimalist", …).
+ * Agents write ImageSearch queries like image-generation prompts; dropping
+ * these on a retry turns "contemporary Japanese cafe exterior … minimalist"
+ * into searchable terms. Local fork addition.
+ */
+const DESCRIPTOR_WORDS = new Set([
+  "a", "an", "the", "with", "and", "featuring", "showing", "view", "photo", "photography", "image",
+  "modern", "contemporary", "minimalist", "minimal", "brutalist", "scandinavian", "nordic", "japanese",
+  "vertical", "natural", "light", "small", "large", "big", "warm", "cozy", "rustic", "sleek", "elegant",
+  "beautiful", "bright", "dark", "photorealistic", "render", "rendering", "illustration", "style",
+]);
+
+/**
+ * Queries to try for one search, most faithful first: the query as given,
+ * without descriptor words, then only its first four / first three words.
+ * Commons matching is effectively all-terms, so each shorter variant can
+ * only widen the result set. Short queries yield just themselves.
+ */
+export function searchVariants(query: string): string[] {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  const simplified = words.filter((word) => !DESCRIPTOR_WORDS.has(word.toLowerCase()));
+  const variants: string[] = [];
+  const push = (candidate: string[]): void => {
+    const text = candidate.join(" ");
+    if (text !== "" && !variants.includes(text)) variants.push(text);
+  };
+  push(words);
+  push(simplified);
+  if (simplified.length > 4) push(simplified.slice(0, 4));
+  if (simplified.length > 3) push(simplified.slice(0, 3));
+  return variants;
+}
+
 /** The API request for `query`: bitmap files only, with the metadata a credit needs. */
 export function searchUrl(query: string): string {
   const params = new URLSearchParams({
@@ -46,6 +81,18 @@ export function searchUrl(query: string): string {
     maxlag: "5",
   });
   return `${API}?${params}`;
+}
+
+/**
+ * The error code in a Commons API response body, or null. Wikimedia answers
+ * some failures (notably `cirrussearch-too-busy-error` when search is busy)
+ * with HTTP 200 and an `error` object instead of results; without this check
+ * those moments look exactly like "no photo found" and were even cached as
+ * misses. Treating them as failures lets callers back off and retry.
+ */
+export function commonsError(response: unknown): string | null {
+  const code = record(record(response).error).code;
+  return typeof code === "string" && code !== "" ? code : null;
 }
 
 /** Plain text from an extmetadata HTML fragment (artist links, spans). */

@@ -1,9 +1,17 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebCache, type CacheEntry } from "./cache";
-import { foundImageSchema, pickImage, searchUrl, type FoundImage } from "./commons";
+import { foundImageSchema, type FoundImage } from "./commons";
+import { deepseekKeyFromEnv } from "./deepseek";
 import { geocodeUrl, locatedSchema, pickLocation, type Located } from "./geocode";
 import { declaresImage, imageSize, sniffImage } from "./image";
+import {
+  COMMONS_SEARCH_TTL_MS,
+  imageSearchChain,
+  isTransient,
+  type ImageSearchContext,
+} from "./imageProviders";
 import { safeGet, type Fetched, type GetOptions } from "./net";
+import type { ImageSearchProvider } from "../../shared/settings";
 
 export const MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024;
 const CACHE_BYTES = 64 * 1024 * 1024;
@@ -11,7 +19,9 @@ const DAY_MS = 86_400_000;
 const TILE_TTL_MS = 7 * DAY_MS;
 const IMAGE_TTL_MS = 7 * DAY_MS;
 const FOUND_TTL_MS = 30 * DAY_MS;
-const MISS_TTL_MS = DAY_MS;
+// A miss is usually a too-specific query or a transient Commons failure, not
+// a durable fact about the world, so it expires quickly (local fork).
+const MISS_TTL_MS = 15 * 60_000;
 const GEOCODE_SPACING_MS = 1_100;
 export const MAX_TILE_ZOOM = 19;
 
@@ -19,7 +29,8 @@ export type WebFailure = { readonly ok: false; readonly error: string; readonly 
 export type WebImage =
   | { readonly ok: true; readonly dataUrl: string; readonly width?: number; readonly height?: number }
   | WebFailure;
-export type WebSearch = { readonly ok: true; readonly image: FoundImage } | WebFailure;
+/** `image` is always the first of `images` (the best match); `images` carries every candidate worth switching between. */
+export type WebSearch = { readonly ok: true; readonly image: FoundImage; readonly images: FoundImage[] } | WebFailure;
 export type WebPlace = ({ readonly ok: true } & Located) | WebFailure;
 
 const OFF: WebFailure = {
@@ -74,7 +85,12 @@ export interface WebLookups {
   isOn(): boolean;
 }
 
-export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: () => boolean): WebLookups {
+export function createWebLookups(
+  isEnabled: () => Promise<boolean>,
+  isOnSync: () => boolean,
+  getImageProvider: () => Promise<ImageSearchProvider> = async () => "auto",
+  resolveDeepseekKey: () => Promise<string | null> = async () => deepseekKeyFromEnv(process.env),
+): WebLookups {
   const cache = new WebCache(CACHE_BYTES);
   const inFlight = new Map<string, Promise<unknown>>();
 
@@ -115,8 +131,23 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
   const jsonRequest: GetOptions = {
     accept: "application/json",
     maxBytes: 2 * 1024 * 1024,
-    timeoutMs: 15_000,
+    timeoutMs: 20_000,
   };
+
+  /**
+   * One Commons API call with brief backoff on transient failures (timeouts,
+   * 429 rate limits, 502/503/504 incl. Wikimedia maxlag). Other failures are
+   * returned at once. Local fork addition.
+   */
+  async function apiGet(url: string): Promise<Fetched> {
+    let result = await api(() => safeGet(url, jsonRequest));
+    for (const waitMs of [700, 1_800]) {
+      if (result.ok || !isTransient(result.error)) return result;
+      await sleep(waitMs);
+      result = await api(() => safeGet(url, jsonRequest));
+    }
+    return result;
+  }
 
   async function image(input: string): Promise<WebImage> {
     if (!(await isEnabled())) return OFF;
@@ -152,27 +183,83 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
     if (!(await isEnabled())) return OFF;
     const normalized = normalize(query);
     if (normalized === "") return { ok: false, error: "the search is empty" };
-    const key = `search:${normalized}`;
+    const provider = await getImageProvider();
+    // One key snapshot per search (null included): the cache bucket, the
+    // provider chain and every driver attempt/retry below read this same
+    // value, so a key appearing/vanishing/rotating mid-search cannot split
+    // one search across two configurations. Commons-only never reads a key
+    // (and the off check above already returned), so neither pays that read.
+    const deepseekKey = provider === "commons" ? null : await resolveDeepseekKey();
+    // Cache buckets are per effective provider chain: a Commons hit cached
+    // for 30 days must not shadow a query once a DeepSeek key appears (auto
+    // mode), nor a DeepSeek hit outlive its links. Only key availability
+    // goes into the bucket, never the credential itself.
+    const bucket = provider === "auto" ? (deepseekKey !== null ? "auto-deepseek" : "auto-commons") : provider;
+    const key = `search:${bucket}:${normalized}`;
+    const searchContext: ImageSearchContext = {
+      apiGet,
+      throughApiLimiter: (task) => api(task),
+      resolveDeepseekKey: async () => deepseekKey,
+      sleep,
+      parseJson,
+    };
     const notFound: WebFailure = { ok: false, error: `no photo found for “${query.trim()}”` };
     return once(key, async (): Promise<WebSearch> => {
       const hit = cached(key);
-      const parsed = hit === null ? null : foundImageSchema.nullable().safeParse(metaOf(hit).image);
-      const remembered = parsed?.success ? parsed.data : null;
-      if (hit !== null && !hit.expired && parsed?.success) {
-        return remembered === null ? notFound : { ok: true, image: remembered };
+      // Entries written before multi-image results carry a single `image`;
+      // read those as a one-photo list so the cache survives the upgrade.
+      const meta = hit === null ? {} : metaOf(hit);
+      const listParsed = foundImageSchema.array().nullable().safeParse(meta.images);
+      const singleParsed = foundImageSchema.nullable().safeParse(meta.image);
+      const remembered: FoundImage[] | null = listParsed.success
+        ? listParsed.data
+        : singleParsed.success
+          ? singleParsed.data === null
+            ? null
+            : [singleParsed.data]
+          : null;
+      const rememberedOk = listParsed.success || singleParsed.success;
+      if (hit !== null && !hit.expired && rememberedOk) {
+        return remembered === null || remembered.length === 0 ? notFound : { ok: true, image: remembered[0], images: remembered };
       }
-      const fetched: Fetched = await api(() => safeGet(searchUrl(normalized), jsonRequest));
-      if (!fetched.ok) return remembered !== null ? { ok: true, image: remembered } : fetched;
-      const found: FoundImage | null = pickImage(parseJson(fetched.body));
+      let founds: FoundImage[] = [];
+      let failure: WebFailure | null = null;
+      let validUntil: number | null = null;
+      let foundTtlMs: number = COMMONS_SEARCH_TTL_MS;
+      // Walk the configured provider chain (DeepSeek first in auto mode when
+      // a key is available, Commons as the floor): a driver that answers
+      // empty or fails falls through to the next one, so a paid outage or a
+      // missing key never leaves the chat without a photo.
+      for (const driver of await imageSearchChain(provider, searchContext)) {
+        const startedAt = Date.now();
+        const attempt = await driver.search(normalized, searchContext);
+        if (attempt.failure !== null) failure = attempt.failure;
+        if (attempt.founds.length > 0) {
+          founds = attempt.founds;
+          foundTtlMs = attempt.ttlMs;
+          validUntil = driver.maxAgeMs === null ? null : startedAt + driver.maxAgeMs;
+          break;
+        }
+      }
+      // No photo and some provider failed: an empty answer from another
+      // provider does not prove there is no photo. Keep any remembered
+      // photo, else surface the failure uncached so a later retry can
+      // succeed; only a round where every provider answered earns a miss.
+      if (founds.length === 0 && failure !== null) {
+        // Check after retries. A link may expire while the refresh is in flight.
+        const usable = meta.validUntil === null ||
+          (typeof meta.validUntil === "number" && Date.now() < meta.validUntil);
+        return usable && remembered?.length ? { ok: true, image: remembered[0], images: remembered } : failure;
+      }
       store(() =>
         cache.put(
           key,
           Buffer.alloc(0),
-          JSON.stringify({ image: found }),
-          found === null ? MISS_TTL_MS : FOUND_TTL_MS,
+          JSON.stringify({ images: founds.length === 0 ? null : founds, validUntil }),
+          founds.length === 0 ? MISS_TTL_MS : foundTtlMs,
         ),
       );
-      return found === null ? notFound : { ok: true, image: found };
+      return founds.length === 0 ? notFound : { ok: true, image: founds[0], images: founds };
     });
   }
 

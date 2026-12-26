@@ -18,6 +18,9 @@ export function ImageSearch({ props }: { props: Props }) {
   const alt = optionalText(props.alt) ?? query;
   const aspect = optionalText(props.aspect) ?? "wide";
   const found = useImageSearch(query);
+  const [index, setIndex] = useState(0);
+  // A new query (the spec re-renders while streaming) starts at the best match.
+  useEffect(() => setIndex(0), [query]);
   const height = aspect === "tall" ? 260 : aspect === "square" ? 220 : 180;
 
   if (!query.trim()) return <ErrorLine message="ImageSearch query is empty" />;
@@ -39,36 +42,83 @@ export function ImageSearch({ props }: { props: Props }) {
     );
   }
   if (!found.ok) {
+    // Graceful placeholder: say what is missing, never leak the raw transport
+    // error ("the request timed out", "the server answered 429", …).
     return (
       <View
         style={{
+          height,
           borderRadius: 8,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: theme.colors.border,
           backgroundColor: theme.colors.surface2,
+          alignItems: "center",
+          justifyContent: "center",
           padding: 10,
+          gap: 4,
         }}
       >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{found.error}</Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>No photo available</Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{alt}</Text>
       </View>
     );
   }
 
+  // `images` is every candidate worth showing (DeepSeek returns several);
+  // `image` stays the best match for older servers that send only that.
+  const images = found.images.length > 0 ? found.images : [found.image];
+  const shown = Math.min(index, images.length - 1);
+  const current = images[shown];
+  // Gallery already shows a grid of photos, one per query.
+  const switchable = images.length > 1 && optionalText(props.single) !== "true";
+  const move = (delta: number) => setIndex((value) => Math.max(0, Math.min(images.length - 1, value + delta)));
+  const pagerButton = (glyph: string, label: string, enabled: boolean, delta: number) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={!enabled}
+      onPress={enabled ? () => move(delta) : undefined}
+      style={{
+        width: 30,
+        height: 26,
+        borderRadius: 6,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface2,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: enabled ? 1 : 0.35,
+      }}
+    >
+      <Text style={{ color: theme.colors.foreground, fontSize: 15, lineHeight: 17 }}>{glyph}</Text>
+    </Pressable>
+  );
+
   return (
     <View style={{ gap: 4 }}>
-      <LoadedImageView src={found.image.url} alt={alt} height={height} />
+      {/* Keyed by URL: LoadedImageView keeps its previous image (and zoom) while the next loads, which would show the old photo under the new caption. */}
+      <LoadedImageView key={current.url} src={current.url} alt={alt} height={height} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        <ExternalLink href={found.image.sourceUrl}>
+        <ExternalLink href={current.sourceUrl}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-            {found.image.title}
+            {current.title}
           </Text>
         </ExternalLink>
-        {found.image.creator || found.image.license ? (
+        {current.creator || current.license ? (
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-            · {[found.image.creator, found.image.license].filter(Boolean).join(" · ")}
+            · {[current.creator, current.license].filter(Boolean).join(" · ")}
           </Text>
         ) : null}
       </View>
+      {switchable ? (
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          {pagerButton("‹", "Previous photo", shown > 0, -1)}
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+            {shown + 1} / {images.length}
+          </Text>
+          {pagerButton("›", "Next photo", shown + 1 < images.length, 1)}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -77,15 +127,14 @@ function GalleryLightbox({
   item,
   onClose,
 }: {
-  item: { src?: string; query?: string; caption: string | null };
+  item: { src: string; caption: string | null };
   onClose(): void;
 }) {
   const { loadImage } = useUiRuntime();
-  const found = useImageSearch(item.query ?? "");
-  const [loaded, setLoaded] = useState<ImageUrl | null>(null);
+  const [result, setLoaded] = useState<ImageUrl | null>(null);
 
   useEffect(() => {
-    if (item.query || !item.src || !loadImage) return;
+    if (!loadImage) return;
     let live = true;
     void loadImage(item.src).then((res) => {
       if (live) setLoaded(res);
@@ -93,15 +142,8 @@ function GalleryLightbox({
     return () => {
       live = false;
     };
-  }, [item.query, item.src, loadImage]);
+  }, [item.src, loadImage]);
 
-  const result = item.query
-    ? found === null
-      ? null
-      : found.ok
-        ? { ok: true as const, url: found.image.url, width: found.image.width, height: found.image.height }
-        : found
-    : loaded;
   const failed = result !== null && !result.ok;
   // The tile already shows why the image failed, so a failed lookup just closes.
   useEffect(() => {
@@ -116,7 +158,7 @@ function GalleryLightbox({
       uri={result.url}
       width={result.width}
       height={result.height}
-      title={item.caption ?? item.query ?? item.src ?? "Image"}
+      title={item.caption ?? item.src}
       onClose={onClose}
     />
   );
@@ -126,9 +168,16 @@ export function Gallery({ props }: { props: Props }) {
   const { theme, compact } = useUiRuntime();
   const rawItems = list(props.images);
   const cols = compact ? 1 : Math.max(1, Math.min(4, finiteNumber(props.columns) ?? 2));
-  const [selected, setSelected] = useState<{ src?: string; query?: string; caption: string | null } | null>(
-    null,
-  );
+  const [selected, setSelected] = useState<{ src: string; caption: string | null } | null>(null);
+  const tileStyle = {
+    flex: 1,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface2,
+    padding: 8,
+    gap: 4,
+  };
 
   const items = rawItems.map((item) => {
     if (typeof item === "string") return { src: item, query: undefined, caption: null };
@@ -150,27 +199,18 @@ export function Gallery({ props }: { props: Props }) {
     <View style={{ gap: 8 }}>
       {rows.map((row, rIdx) => (
         <View key={rIdx} style={{ flexDirection: compact ? "column" : "row", gap: 8 }}>
-          {row.map((item, cIdx) => (
-            <Pressable
-              key={cIdx}
-              onPress={() => setSelected(item)}
-              style={{
-                flex: 1,
-                borderRadius: 8,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surface2,
-                padding: 8,
-                gap: 4,
-              }}
-            >
-              {item.query ? (
-                <ImageSearch props={{ query: item.query, alt: item.caption ?? item.query }} />
-              ) : item.src ? (
-                <LoadedImageView src={item.src} alt={item.caption} height={150} zoomable={false} />
-              ) : null}
-            </Pressable>
-          ))}
+          {row.map(({ query, src, caption }, cIdx) =>
+            query ? (
+              // ImageSearch's own zoom opens the loaded preview and leaves the credit link independent.
+              <View key={cIdx} style={tileStyle}>
+                <ImageSearch props={{ query, alt: caption ?? query, single: "true" }} />
+              </View>
+            ) : (
+              <Pressable key={cIdx} style={tileStyle} disabled={!src} onPress={() => src && setSelected({ src, caption })}>
+                {src ? <LoadedImageView src={src} alt={caption} height={150} zoomable={false} /> : null}
+              </Pressable>
+            ),
+          )}
         </View>
       ))}
       {selected ? <GalleryLightbox item={selected} onClose={() => setSelected(null)} /> : null}

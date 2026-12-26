@@ -143,7 +143,7 @@ export const webSearchRpc = defineRpc({
   name: "genui.web_search",
   input: z.object({ query: z.string().min(1).max(200) }),
   output: z.discriminatedUnion("ok", [
-    z.object({ ok: z.literal(true), image: foundImageSchema }),
+    z.object({ ok: z.literal(true), image: foundImageSchema, images: z.array(foundImageSchema) }),
     webFailureSchema,
   ]),
 });

@@ -27,6 +27,19 @@ export interface GetOptions {
   readonly headers?: Readonly<Record<string, string>>;
 }
 
+export interface PostJsonOptions {
+  readonly maxBytes: number;
+  /** Deadline for the whole request. */
+  readonly timeoutMs: number;
+  /** Extra request headers (Authorization for the one fixed API host). */
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+/** A POST failure keeps the HTTP status when the server answered, so callers can tell 401 from 429. */
+export type Posted =
+  | { readonly ok: true; readonly status: 200; readonly url: string; readonly headers: IncomingHttpHeaders; readonly body: Buffer }
+  | { readonly ok: false; readonly error: string; readonly status?: number };
+
 export type Fetched =
   | {
       readonly ok: true;
@@ -73,7 +86,7 @@ export function refusal(url: URL): string | null {
 type Hop =
   | { readonly kind: "redirect"; readonly location: string | undefined }
   | { readonly kind: "done"; readonly status: 200 | 304; readonly headers: IncomingHttpHeaders; readonly body: Buffer }
-  | { readonly kind: "failed"; readonly error: string };
+  | { readonly kind: "failed"; readonly error: string; readonly status?: number };
 
 function failure(cause: unknown, deadline: AbortSignal): string {
   if (deadline.aborted) return "the request timed out";
@@ -104,7 +117,7 @@ function decode(body: Buffer, encoding: string | undefined, maxBytes: number): B
   }
 }
 
-function hop(url: URL, options: GetOptions, deadline: AbortSignal): Promise<Hop> {
+function hop(url: URL, options: GetOptions, deadline: AbortSignal, postBody?: string): Promise<Hop> {
   return new Promise((resolve) => {
     let settled = false;
     const settle = (result: Hop) => {
@@ -116,7 +129,7 @@ function hop(url: URL, options: GetOptions, deadline: AbortSignal): Promise<Hop>
     const req = request(
       url.href,
       {
-        method: "GET",
+        method: postBody === undefined ? "GET" : "POST",
         agent,
         lookup: publicLookup,
         signal: deadline,
@@ -125,6 +138,7 @@ function hop(url: URL, options: GetOptions, deadline: AbortSignal): Promise<Hop>
           "user-agent": USER_AGENT,
           accept: options.accept,
           "accept-encoding": "identity",
+          ...(postBody === undefined ? {} : { "content-type": "application/json" }),
           ...options.headers,
         },
       },
@@ -132,12 +146,15 @@ function hop(url: URL, options: GetOptions, deadline: AbortSignal): Promise<Hop>
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400 && status !== 304) {
           res.resume();
-          settle({ kind: "redirect", location: res.headers.location });
+          // A POST is never re-aimed: following a redirect could carry the
+          // Authorization header to a host the caller did not pick.
+          if (postBody !== undefined) settle({ kind: "failed", error: `the server answered ${status}`, status });
+          else settle({ kind: "redirect", location: res.headers.location });
           return;
         }
         if (status !== 200 && status !== 304) {
           res.resume();
-          settle({ kind: "failed", error: `the server answered ${status}` });
+          settle({ kind: "failed", error: `the server answered ${status}`, status });
           return;
         }
         const declared = Number(res.headers["content-length"]);
@@ -172,6 +189,7 @@ function hop(url: URL, options: GetOptions, deadline: AbortSignal): Promise<Hop>
     );
     req.on("timeout", () => req.destroy(new Error("the host stopped responding")));
     req.on("error", (cause) => settle({ kind: "failed", error: failure(cause, deadline) }));
+    if (postBody !== undefined) req.write(postBody);
     req.end();
   });
 }
@@ -204,6 +222,39 @@ export async function safeGet(input: string, options: GetOptions): Promise<Fetch
       }
     }
     return { ok: false, error: "too many redirects" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * POSTs one JSON body under the same rules as safeGet (public addresses only,
+ * checked inside the connection's own DNS lookup), for the fixed search-API
+ * host. Unlike safeGet it never follows a redirect, so an Authorization
+ * header in `options.headers` cannot be carried to another host.
+ */
+export async function safePostJson(input: string, body: string, options: PostJsonOptions): Promise<Posted> {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return { ok: false, error: "the link is not a valid URL" };
+  }
+  const refused = refusal(url);
+  if (refused !== null) return { ok: false, error: refused };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+  try {
+    const result = await hop(url, { accept: "application/json", maxBytes: options.maxBytes, timeoutMs: options.timeoutMs, headers: options.headers }, controller.signal, body);
+    if (result.kind === "failed") return { ok: false, error: result.error, ...(result.status === undefined ? {} : { status: result.status }) };
+    if (result.kind === "redirect") return { ok: false, error: "the server answered 302", status: 302 };
+    // A POST never has validators to revalidate: 304 is a failure, not a hit.
+    if (result.status === 304) return { ok: false, error: "the server answered 304", status: 304 };
+    return { ok: true, status: 200, url: url.href, headers: result.headers, body: result.body };
+  } catch {
+    // Failures are values here (see hop): a caller walking a provider chain
+    // must be able to fall through to the next driver, never catch a throw.
+    return { ok: false, error: "the request could not be sent" };
   } finally {
     clearTimeout(timer);
   }

@@ -1,5 +1,5 @@
 import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import React from "react";
 import { View } from "react-native";
 import { genuiSettings } from "../shared/settings";
@@ -11,6 +11,7 @@ export function GenUiSettingsScreen({ theme, layout, canSkipSpawnedAgents }: Plu
   const settings = useSettings(genuiSettings);
   const typography = useTypography(theme, layout.platform);
   const [folders, setFolders] = React.useState<string | null>(null);
+  const [deepseekKey, setDeepseekKey] = React.useState<string | null>(null);
 
   if (settings.status === "loading") {
     return (
@@ -84,10 +85,39 @@ export function GenUiSettingsScreen({ theme, layout, canSkipSpawnedAgents }: Plu
         <SettingsCard>
           <SettingsSwitch
             label="Web lookups"
-            hint="Lets ImageSearch (Wikimedia Commons), Map (Photon geocoding and OpenStreetMap tiles), and https Image links fetch through the Paseo daemon with private-IP protection and caching."
+            hint="Lets ImageSearch, Map (Photon geocoding and OpenStreetMap tiles), and https Image links fetch through the Paseo daemon with private-IP protection and caching."
             value={values.webLookups}
             onValueChange={(webLookups) => {
               void save({ ...values, webLookups }, revision);
+            }}
+          />
+          <SettingsSelect
+            label="Image search source"
+            hint="DeepSeek understands natural-language and Chinese queries; Wikimedia Commons only matches English file titles but needs no key and carries free licences. Auto falls back to Commons when no DeepSeek key is available."
+            value={values.imageSearchProvider}
+            options={[
+              { label: "Auto (DeepSeek, else Commons)", value: "auto" },
+              { label: "DeepSeek only", value: "deepseek" },
+              { label: "Wikimedia Commons only", value: "commons" },
+            ]}
+            onValueChange={(imageSearchProvider) => {
+              void save({ ...values, imageSearchProvider }, revision);
+            }}
+          />
+          <SettingsInput
+            label="DeepSeek API key"
+            hint="Optional: enables the DeepSeek image-search provider. The DEEPSEEK_API_KEY environment variable, when set, takes precedence. A key saved here is stored in this plugin's settings file on this host, like any other credential kept on this machine."
+            initialValue={values.deepseekApiKey}
+            placeholder="sk-…"
+            secureTextEntry
+            onChangeText={setDeepseekKey}
+          />
+          <SettingsAction
+            label="Save DeepSeek API key"
+            actionLabel="Save"
+            disabled={deepseekKey === null || deepseekKey === values.deepseekApiKey}
+            onPress={() => {
+              if (deepseekKey !== null) void save({ ...values, deepseekApiKey: deepseekKey }, revision);
             }}
           />
         </SettingsCard>
