@@ -48,7 +48,9 @@ export interface ImageSearchContext {
 }
 
 export interface ImageSearchDriver {
-  readonly id: ImageSearchProvider;
+  readonly id: Exclude<ImageSearchProvider, "auto">;
+  /** Maximum age on refresh failure. Permanent links have no deadline. */
+  readonly maxAgeMs: number | null;
   readonly label: string;
   /** Whether this driver can run at all (DeepSeek needs an API key). */
   isConfigured(ctx: ImageSearchContext): Promise<boolean>;
@@ -77,6 +79,7 @@ function failure(error: string): DriverFailure {
  */
 export const deepseekDriver: ImageSearchDriver = {
   id: "deepseek",
+  maxAgeMs: 7 * DAY_MS,
   label: "DeepSeek",
   async isConfigured(ctx) {
     return (await ctx.resolveDeepseekKey()) !== null;
@@ -126,6 +129,7 @@ export const deepseekDriver: ImageSearchDriver = {
  */
 export const commonsDriver: ImageSearchDriver = {
   id: "commons",
+  maxAgeMs: null,
   label: "Wikimedia Commons",
   async isConfigured() {
     return true;

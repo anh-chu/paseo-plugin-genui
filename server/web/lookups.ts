@@ -221,21 +221,20 @@ export function createWebLookups(
       }
       let founds: FoundImage[] = [];
       let failure: WebFailure | null = null;
-      let failed = false;
+      let validUntil: number | null = null;
       let foundTtlMs: number = COMMONS_SEARCH_TTL_MS;
       // Walk the configured provider chain (DeepSeek first in auto mode when
       // a key is available, Commons as the floor): a driver that answers
       // empty or fails falls through to the next one, so a paid outage or a
       // missing key never leaves the chat without a photo.
       for (const driver of await imageSearchChain(provider, searchContext)) {
+        const startedAt = Date.now();
         const attempt = await driver.search(normalized, searchContext);
-        if (attempt.failure !== null) {
-          failure = attempt.failure;
-          failed = true;
-        }
+        if (attempt.failure !== null) failure = attempt.failure;
         if (attempt.founds.length > 0) {
           founds = attempt.founds;
           foundTtlMs = attempt.ttlMs;
+          validUntil = driver.maxAgeMs === null ? null : startedAt + driver.maxAgeMs;
           break;
         }
       }
@@ -243,14 +242,17 @@ export function createWebLookups(
       // provider does not prove there is no photo. Keep any remembered
       // photo, else surface the failure uncached so a later retry can
       // succeed; only a round where every provider answered earns a miss.
-      if (founds.length === 0 && failed && failure !== null) {
-        return remembered !== null && remembered.length > 0 ? { ok: true, image: remembered[0], images: remembered } : failure;
+      if (founds.length === 0 && failure !== null) {
+        // Check after retries. A link may expire while the refresh is in flight.
+        const usable = meta.validUntil === null ||
+          (typeof meta.validUntil === "number" && Date.now() < meta.validUntil);
+        return usable && remembered?.length ? { ok: true, image: remembered[0], images: remembered } : failure;
       }
       store(() =>
         cache.put(
           key,
           Buffer.alloc(0),
-          JSON.stringify({ images: founds.length === 0 ? null : founds }),
+          JSON.stringify({ images: founds.length === 0 ? null : founds, validUntil }),
           founds.length === 0 ? MISS_TTL_MS : foundTtlMs,
         ),
       );

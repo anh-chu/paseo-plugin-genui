@@ -248,7 +248,13 @@ export async function safePostJson(input: string, body: string, options: PostJso
     const result = await hop(url, { accept: "application/json", maxBytes: options.maxBytes, timeoutMs: options.timeoutMs, headers: options.headers }, controller.signal, body);
     if (result.kind === "failed") return { ok: false, error: result.error, ...(result.status === undefined ? {} : { status: result.status }) };
     if (result.kind === "redirect") return { ok: false, error: "the server answered 302", status: 302 };
+    // A POST never has validators to revalidate: 304 is a failure, not a hit.
+    if (result.status === 304) return { ok: false, error: "the server answered 304", status: 304 };
     return { ok: true, status: 200, url: url.href, headers: result.headers, body: result.body };
+  } catch {
+    // Failures are values here (see hop): a caller walking a provider chain
+    // must be able to fall through to the next driver, never catch a throw.
+    return { ok: false, error: "the request could not be sent" };
   } finally {
     clearTimeout(timer);
   }

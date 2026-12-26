@@ -1018,7 +1018,10 @@ function searchedImage(query: string, alt: string, caption = ""): string {
   } catch {
     host = "";
   }
-  const sourceLabel = host.endsWith("wikimedia.org") ? "Wikimedia Commons" : "source page";
+  // Only the wikimedia.org root or a dot subdomain of it is Commons:
+  // notwikimedia.org (a different registrable domain) is not.
+  const bareHost = host.endsWith(".") ? host.slice(0, -1) : host;
+  const sourceLabel = bareHost === "wikimedia.org" || bareHost.endsWith(".wikimedia.org") ? "Wikimedia Commons" : "source page";
   const credit = [found.creator, found.license].filter((part) => part !== "").join(", ").replace(/[*_`[\]\\]/g, "\\$&");
   const creditLine = `_Photo: ${credit === "" ? "" : `${credit}, `}${link(sourceLabel, source)}_`;
   return [image, caption, creditLine].filter((line) => line !== "").join("  \n");

@@ -209,6 +209,11 @@ export type SearchResult =
   | { readonly ok: true; readonly image: FoundImage; readonly images: readonly FoundImage[] }
   | { readonly ok: false; readonly error: string; readonly off?: boolean };
 
+// In-flight searches only, shared across components: concurrent mounts for
+// one query make one RPC, and the entry is released as soon as it settles
+// (success or failure) so the next mount re-queries and can reflect a
+// changed provider/lookups setting or the server-side expiry. A mounted
+// hook keeps its own result in state, so releasing cannot loop renders.
 const searchCache = new Map<string, Promise<SearchResult>>();
 
 export function useImageSearch(query: string): SearchResult | null {
@@ -226,8 +231,8 @@ export function useImageSearch(query: string): SearchResult | null {
         error: cause instanceof Error ? cause.message : String(cause),
       }));
       searchCache.set(key, pending);
-      void pending.then((res) => {
-        if (!res.ok) searchCache.delete(key);
+      void pending.then(() => {
+        if (searchCache.get(key) === pending) searchCache.delete(key);
       });
     }
     void pending.then((found) => {
