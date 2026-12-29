@@ -26,6 +26,7 @@ import {
   severityLabel,
   statusCounts,
   statusSentence,
+  type Finding,
 } from "../../shared/core/findings";
 import { readLogs, type LogLevel } from "../../shared/core/logs";
 import { formatAmount, formatMs, formatPercent as formatPerfPercent } from "../../shared/core/perf-units";
@@ -44,6 +45,7 @@ import {
 import { finiteNumber, optionalText, text, type Props } from "../../shared/logic/values";
 import { ErrorLine } from "../node-renderer";
 import { propsKey, toneColor, usePersistedState, useUiRuntime } from "../runtime";
+import { Code, Diff } from "./data";
 import { useItemFeedback } from "./feedback";
 
 export function Logs({ props }: { props: Props }) {
@@ -246,6 +248,37 @@ export function StackTrace({ props }: { props: Props }) {
   );
 }
 
+/**
+ * A finding's fix: prose and one-liners as text; a patch or longer code behind a toggle, so a lint report stays short.
+ * One line may be code (`a*b*c`), so it is shown as written; only a proposal or a tool's note is read as Markdown.
+ */
+function FindingFix({ finding }: { finding: Finding }) {
+  const { theme } = useUiRuntime();
+  const [open, setOpen] = useState(false);
+  const { fix, fixNote } = finding;
+  const line = fix?.kind === "code" && !fix.code.trimEnd().includes("\n") ? fix.code.trimEnd() : null;
+  const prose = fix?.kind === "proposal" ? fix.text : fixNote;
+  const long = line === null && (fix?.kind === "patch" || fix?.kind === "code");
+  if (line === null && prose === null && !long) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      {line !== null || prose !== null ? (
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+          <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{fix?.kind === "proposal" ? "Proposed fix: " : "Fix: "}</Text>
+          {line ?? <InlineMarkdown text={prose ?? ""} theme={theme} />}
+        </Text>
+      ) : null}
+      {long ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} onPress={() => setOpen(!open)} style={{ alignSelf: "flex-start" }}>
+          <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{open ? "Hide fix" : "Show fix"}</Text>
+        </Pressable>
+      ) : null}
+      {open && fix?.kind === "patch" ? <Diff props={{ patch: fix.patch }} /> : null}
+      {open && long && fix?.kind === "code" ? <Code props={{ code: fix.code, language: /\.([a-z0-9]+)$/i.exec(finding.file ?? "")?.[1] ?? null }} /> : null}
+    </View>
+  );
+}
+
 export function Findings({ props }: { props: Props }) {
   const { theme, monoFont, run, openFile } = useUiRuntime();
   const parsed = useMemo(() => readFindings(props.items), [props.items]);
@@ -335,6 +368,7 @@ export function Findings({ props }: { props: Props }) {
             {shown.detail ? (
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}><InlineMarkdown text={shown.detail} theme={theme} /></Text>
             ) : null}
+            <FindingFix key={`${item.title} ${loc}`} finding={item} />
             {lifecycle ? (
               <Text
                 style={{

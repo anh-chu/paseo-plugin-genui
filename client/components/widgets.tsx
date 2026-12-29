@@ -53,7 +53,7 @@ import {
 } from "../../shared/logic/widget-logic";
 import { InlineMarkdown, MarkdownText } from "../markdown";
 import { ErrorLine } from "../node-renderer";
-import { propsKey, usePersistedState, useUiRuntime } from "../runtime";
+import { propsKey, toneColor, usePersistedState, useUiRuntime } from "../runtime";
 
 export function Timer({ props }: { props: Props }) {
   const { theme, monoFont } = useUiRuntime();
@@ -338,6 +338,9 @@ export function Walkthrough({ props }: { props: Props }) {
   );
 }
 
+const RISK_TONE = { low: "good", medium: "warn", high: "bad" } as const;
+const RISK_LABEL = { low: "Low risk", medium: "Medium risk", high: "High risk" } as const;
+
 export function Plan({ props }: { props: Props }) {
   const { theme, monoFont, run, answer } = useUiRuntime();
   const { steps, error } = readPlan(props.steps);
@@ -388,6 +391,11 @@ export function Plan({ props }: { props: Props }) {
                 <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600", flex: 1 }}>
                   {hasOwnNumber(shown.title) ? shown.title : `${idx + 1}. ${shown.title}`}
                 </Text>
+                {step.risk ? (
+                  <Text style={{ color: toneColor(theme, RISK_TONE[step.risk]), fontSize: 11.5, fontWeight: "600" }}>
+                    {RISK_LABEL[step.risk]}
+                  </Text>
+                ) : null}
                 {step.estimate ? (
                   <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
                     {step.estimate}

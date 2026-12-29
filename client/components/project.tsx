@@ -25,6 +25,7 @@ import { chainSummary, mismatchText, readProvenance } from "../../shared/core/pr
 import { analyse, countsText as werCountsText, formatWer, readTracks } from "../../shared/core/transcript";
 import { optionalText, type Props } from "../../shared/logic/values";
 import { useProjectRpc } from "../loaders";
+import { InlineMarkdown } from "../markdown";
 import { ErrorLine } from "../node-renderer";
 import { useUiRuntime } from "../runtime";
 import { LoadedImageView } from "./content";
@@ -510,6 +511,18 @@ export function Acceptance({ props }: { props: Props }) {
                 );
               })}
             </View>
+            {[
+              { column: null, note: crit.detail },
+              { column: null, note: crit.own.note },
+              ...(crit.cells ?? []).map((chk, cIdx) => ({ column: report.columns[cIdx], note: chk.note })),
+            ].map(({ column, note }, nIdx) =>
+              note ? (
+                <Text key={nIdx} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                  {column ? `${column}: ` : ""}
+                  <InlineMarkdown text={note} theme={theme} />
+                </Text>
+              ) : null,
+            )}
           </View>
         ))}
       </View>
