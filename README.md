@@ -49,6 +49,18 @@ Paseo renders a card with a plan switch, a seat slider, and a live total. Moving
 
 If ```ui blocks show as raw code while `render_ui` cards render, another plugin is claiming the reply first: Paseo hands each assistant message to one plugin, in plugin id order. With better-paseo, turn on **Let genui render interactive replies** in its settings.
 
+## Question routing
+
+In **Generative UI → Agent instructions → Question routing**, choose how agents on this host ask for decisions and approvals:
+
+- **GenUI first** (default): use buttons and forms in the chat.
+- **Native questions**: prefer the agent's native question tool when work needs your answer. If unavailable, follow host rules and use plain text if needed.
+- **Host managed**: leave the choice of how to ask to the host.
+
+All modes keep inline visuals and optional controls. The preference affects new instructions, not rendering or permissions.
+
+Use `/genui` to refresh GenUI guidance in an existing chat, even when automatic instructions are off. It cannot replace the agent's system prompt or override host rules. To apply a changed route reliably, start a new agent.
+
 ## Replies you build
 
 Cards can collect a reply before anything is sent. A button with `Queue(text)` adds its text to your reply instead of sending it. `comments: true` adds a Comment action to each item of a Plan, Steps, List, Table, Findings, Decision or OptionCards, and `editable: true` lets you rewrite an item's text. `Other()` opens a box for anything the agent did not offer. A pill in the composer shows what is queued; the next Send, or Send now in the pill, sends it all as one message.

@@ -1,14 +1,15 @@
 // The create and session-open hooks, run against a fake host that is either older or newer.
 import { describe, expect, it } from "vitest";
 import contribute from "../index.server";
-import { GENUI_MARKER } from "./instructions";
+import { GENUI_MARKER, WEB_LOOKUPS_OFF } from "./instructions";
+import { GENUI_OFF_MARKER } from "./opt-out";
 import { genuiSettings } from "./settings";
 
 type Hook = (input: { request: any }) => Promise<any>;
 
-function setup(skipSpawnedAgents: boolean) {
+function setup(skipSpawnedAgents: boolean, preferences = {}) {
   const hooks = new Map<string, Hook>();
-  const values = genuiSettings.schema.parse({ skipSpawnedAgents });
+  const values = genuiSettings.schema.parse({ skipSpawnedAgents, ...preferences });
   const server: any = {
     registerSettings: () => ({
       read: async () => ({ status: "ready", revision: "1", values }),
@@ -19,7 +20,7 @@ function setup(skipSpawnedAgents: boolean) {
     handle: () => undefined,
   };
   contribute(server);
-  return { create: hooks.get("agent.create")!, open: hooks.get("agent.session_open")! };
+  return { create: hooks.get("agent.create")!, open: hooks.get("agent.session_open")!, values };
 }
 
 const config = { provider: "claude", cwd: "/tmp" };
@@ -31,6 +32,36 @@ const child = { "paseo.parent-agent-id": "parent" };
 const olderHost = { config };
 const midHost = { config, metadata: {} };
 const newerHost = { config, metadata: {}, workspaceId: null };
+
+it("uses the current route at create and deferred open, preserving other instructions and render_ui", async () => {
+  const { create, open, values } = setup(true, { webLookups: false, extraFolders: "/notes, ~/data" });
+  const created = await create({ request: newerHost });
+  values.questionRouting = "native";
+  const immediate = await create({ request: olderHost });
+  const prompt = immediate.config.systemPrompt;
+  expect(prompt).toContain("native question tool");
+  expect(prompt).toContain(WEB_LOOKUPS_OFF);
+  expect(prompt).toContain("absolute paths under: /notes, ~/data.");
+  const request = { ...openBase, metadata: created.metadata, appendSystemPrompt: ["existing"] };
+  const opened = await open({ request });
+  expect(opened.appendSystemPrompt).toEqual(["existing", prompt]);
+  expect(opened.tools.map((tool) => tool.name)).toEqual(["render_ui"]);
+  values.questionRouting = "host";
+  expect((await open({ request })).appendSystemPrompt[1]).toMatch(/host.*rules/i);
+  expect((await open({ request: { ...request, labels: child } })).appendSystemPrompt).toEqual(["existing"]);
+});
+
+it("does not override automatic opt-outs or duplicate instructions", async () => {
+  const { create, open, values } = setup(false, { questionRouting: "native" });
+  const withPrompt = (systemPrompt: string) => create({ request: { config: { ...config, systemPrompt } } });
+  expect(await withPrompt(GENUI_MARKER)).toBeUndefined();
+  const optedOut = await withPrompt(GENUI_OFF_MARKER);
+  expect(optedOut.config.systemPrompt).toBe(GENUI_OFF_MARKER);
+  expect((await open({ request: { ...openBase, env: optedOut.env } })).tools).toEqual([]);
+  values.autoInstructions = false;
+  expect(await create({ request: olderHost })).toBeUndefined();
+  expect((await open({ request: openBase })).tools).toEqual([]);
+});
 
 describe("older host (no metadata, no appendSystemPrompt)", () => {
   it("keeps create-time instructions even with the setting on", async () => {
