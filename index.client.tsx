@@ -1,10 +1,10 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import React from "react";
-import { buildFullInstructions } from "./shared/instructions";
 import {
   appendDemoRpc,
   genuiBlockDataSchema,
   genuiTextDataSchema,
+  instructionsRpc,
 } from "./shared/rpc";
 import {
   GENUI_BLOCK_KIND,
@@ -94,11 +94,11 @@ export default function contribute(client: PluginClientContext) {
     description: "Enable Generative UI inline components for this agent",
     argumentHint: "[prompt]",
     context: "agent",
-    async onSubmit({ args, paseo, agent }) {
-      const prompt = args.trim()
-        ? `${buildFullInstructions(true)}\n\n${args.trim()}`
-        : `${buildFullInstructions(true)}\n\nAcknowledge briefly and use \`\`\`ui blocks in your replies from now on.`;
-      await paseo.agents.ref(agent.id).send(prompt);
+    async onSubmit({ args, rpc, paseo, agent }) {
+      const instructions = await rpc(instructionsRpc, {});
+      const scope = "Where permitted, this guidance replaces only earlier GenUI chat guidance. It does not override higher-priority instructions or host rules.";
+      const prompt = args.trim() || "Acknowledge briefly and use ```ui blocks in your replies from now on.";
+      await paseo.agents.ref(agent.id).send(`${instructions}\n\n${scope}\n\n${prompt}`);
     },
   });
 

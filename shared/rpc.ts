@@ -61,6 +61,12 @@ const webImageSchema = z.discriminatedUnion("ok", [
   webFailureSchema,
 ]);
 
+export const instructionsRpc = defineRpc({
+  name: "genui.instructions",
+  input: z.strictObject({}),
+  output: z.string().min(1),
+});
+
 export const loadDataRpc = defineRpc({
   name: "genui.load_data",
   input: z.object({ agentId: agentIdSchema, path: filePath, raw: z.boolean().optional() }),

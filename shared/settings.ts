@@ -7,6 +7,7 @@ export const genuiSettings = defineSettings({
   version: 1,
   schema: z.object({
     autoInstructions: z.boolean().default(true),
+    questionRouting: z.enum(["genui", "native", "host"]).default("genui"),
     skipSpawnedAgents: z.boolean().default(false),
     autoRepair: z.boolean().default(true),
     webLookups: z.boolean().default(true),
@@ -14,6 +15,8 @@ export const genuiSettings = defineSettings({
     sidebarItem: z.boolean().default(true),
   }),
 });
+
+export type QuestionRouting = z.infer<typeof genuiSettings.schema>["questionRouting"];
 
 export function parseFolders(value: string): string[] {
   return value

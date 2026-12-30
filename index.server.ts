@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
 import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER, turnReply } from "./shared/fallback";
 import {
   canDeferInstructions,
@@ -18,6 +18,7 @@ import {
   galleryGetRpc,
   galleryImageRpc,
   galleryListRpc,
+  instructionsRpc,
   loadAudioRpc,
   loadDataRpc,
   loadImageRpc,
@@ -75,6 +76,11 @@ Card("Estimate", [
   Button("Go with " + $plan, Send("Go with " + $plan + " (" + $seats + " seats)"), variant: "primary")
 ])`;
 
+function instructionsFor(current: PluginSettingsState<typeof genuiSettings.schema>): string {
+  const values = current.status === "ready" ? current.values : genuiSettings.schema.parse({});
+  return buildFullInstructions(values.webLookups, parseFolders(values.extraFolders), values.questionRouting);
+}
+
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(genuiSettings);
   let webLookupsEnabled = true;
@@ -124,13 +130,11 @@ export default function contribute(server: PluginServerContext) {
       const stored = (request as { metadata?: Record<string, unknown> }).metadata;
       return { ...request, metadata: { ...stored, [DEFERRED_INSTRUCTIONS_KEY]: true } } as unknown as typeof request;
     }
-    const webOn = current.status === "ready" ? current.values.webLookups : true;
-    const extraFolders = current.status === "ready" ? parseFolders(current.values.extraFolders) : [];
     return {
       ...request,
       config: {
         ...request.config,
-        systemPrompt: [existing, buildFullInstructions(webOn, extraFolders)].filter(Boolean).join("\n\n"),
+        systemPrompt: [existing, instructionsFor(current)].filter(Boolean).join("\n\n"),
       },
     };
   });
@@ -182,10 +186,7 @@ export default function contribute(server: PluginServerContext) {
         !shouldSkipSpawnedAgent(true, request.labels) ? {
           appendSystemPrompt: [
             ...((request as { appendSystemPrompt?: string[] }).appendSystemPrompt ?? []),
-            buildFullInstructions(
-              current.status === "ready" ? current.values.webLookups : true,
-              current.status === "ready" ? parseFolders(current.values.extraFolders) : [],
-            ),
+            instructionsFor(current),
           ],
         } : {}),
       tools: renderTool ? [...request.tools, renderUiTool] : request.tools,
@@ -197,6 +198,7 @@ export default function contribute(server: PluginServerContext) {
     };
   });
 
+  server.handle(instructionsRpc, async () => instructionsFor(await settings.read()));
   server.handle(loadDataRpc, ({ agentId, path, raw }, { paseo }) =>
     loadAgentFile(paseo, agentId, path, { raw }),
   );

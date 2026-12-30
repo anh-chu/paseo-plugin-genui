@@ -1,8 +1,8 @@
 import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import React from "react";
 import { View } from "react-native";
-import { genuiSettings } from "../shared/settings";
+import { genuiSettings, type QuestionRouting } from "../shared/settings";
 import { useTypography } from "./runtime";
 import { Text, TypographyProvider } from "./typography";
 
@@ -44,6 +44,19 @@ export function GenUiSettingsScreen({ theme, layout, canSkipSpawnedAgents }: Plu
             value={values.autoInstructions}
             onValueChange={(autoInstructions) => {
               void save({ ...values, autoInstructions }, revision);
+            }}
+          />
+          <SettingsSelect<QuestionRouting>
+            label="Question routing"
+            hint="For blocking decisions and approvals, prefer GenUI controls, use the agent’s native question tool when available, or follow host rules. All modes keep visuals and optional controls."
+            value={values.questionRouting}
+            options={[
+              { label: "GenUI first", value: "genui" },
+              { label: "Native questions", value: "native" },
+              { label: "Host managed", value: "host" },
+            ]}
+            onValueChange={(questionRouting) => {
+              void save({ ...values, questionRouting }, revision);
             }}
           />
           {canSkipSpawnedAgents ? (
