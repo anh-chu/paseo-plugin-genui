@@ -67,6 +67,19 @@ export function GenUiSettingsScreen({ theme, layout, canSkipSpawnedAgents }: Plu
         </SettingsCard>
       </SettingsSection>
 
+      <SettingsSection title="Rendering">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Enable item comments by default"
+            hint="Shows a Comment action on supported components when their spec leaves the comments option unset."
+            value={values.defaultComments}
+            onValueChange={(defaultComments) => {
+              void save({ ...values, defaultComments }, revision);
+            }}
+          />
+        </SettingsCard>
+      </SettingsSection>
+
       <SettingsSection title="Sidebar">
         <SettingsCard>
           <SettingsSwitch
