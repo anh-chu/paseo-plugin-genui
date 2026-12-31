@@ -67,6 +67,19 @@ export function GenUiSettingsScreen({ theme, layout, canSkipSpawnedAgents }: Plu
         </SettingsCard>
       </SettingsSection>
 
+      <SettingsSection title="Images">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Open local images in the workspace"
+            hint="Use Paseo's file viewer for local images in chat cards and galleries. Web images still open here."
+            value={values.workspaceImages}
+            onValueChange={(workspaceImages) => {
+              void save({ ...values, workspaceImages }, revision);
+            }}
+          />
+        </SettingsCard>
+      </SettingsSection>
+
       <SettingsSection title="Sidebar">
         <SettingsCard>
           <SettingsSwitch

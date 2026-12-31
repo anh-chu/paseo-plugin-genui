@@ -1,5 +1,6 @@
+import { genuiSettings } from "../shared/settings";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { openExternalUrl, useAgent, usePaseo, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { openExternalUrl, useAgent, usePaseo, useSettings, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,12 +22,13 @@ import { composeReply } from "../shared/logic/reply";
 import { RenderNodes } from "./render";
 import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
 import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
-import { UiRuntimeContext, useTypography, type UiRuntime } from "./runtime";
+import { WorkspaceImageContext, UiRuntimeContext, useTypography, type UiRuntime } from "./runtime";
 import { Text, TypographyProvider } from "./typography";
 import {
   canRenderWebIframe,
   mountSandboxedAppIframe,
   openWorkspaceFile,
+  openWorkspaceImage,
   readStorage,
   writeStorage,
   type SandboxedAppHandle,
@@ -582,6 +584,12 @@ export function TimelineBlockItem({
     },
     [agent, workspaceLayout, toast],
   );
+  const settings = useSettings(genuiSettings);
+  const openImage = useCallback(
+    (path: string) => openWorkspaceImage(path, agent, workspaceLayout),
+    [agent, workspaceLayout],
+  );
+  const preferWorkspace = workspaceLayout && settings.status === "ready" && settings.values.workspaceImages;
   const { language, code, complete, fenceIndex, messageId } = item.data;
   const stateKey = `paseo.genui:${agentId}:${messageId ?? timestamp.getTime()}:${fenceIndex}`;
 
@@ -597,18 +605,20 @@ export function TimelineBlockItem({
   }
 
   return (
-    <SpecBlockView
-      code={code}
-      complete={complete}
-      stateKey={stateKey}
-      scope={{ agentId }}
-      send={send}
-      openFile={layout.platform === "web" ? openFile : null}
-      playAudio={playAudio}
-      theme={theme}
-      compact={layout.compact}
-      platform={layout.platform}
-    />
+    <WorkspaceImageContext.Provider value={preferWorkspace ? openImage : null}>
+      <SpecBlockView
+        code={code}
+        complete={complete}
+        stateKey={stateKey}
+        scope={{ agentId }}
+        send={send}
+        openFile={openFile}
+        playAudio={playAudio}
+        theme={theme}
+        compact={layout.compact}
+        platform={layout.platform}
+      />
+    </WorkspaceImageContext.Provider>
   );
 }
 

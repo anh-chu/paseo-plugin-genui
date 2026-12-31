@@ -11,7 +11,7 @@ import { entityKind, imageRef, inlineFacts, sourceLinks } from "../../shared/log
 import { finiteNumber, isNode, list, optionalText, text, tone, type Props } from "../../shared/logic/values";
 import { InlineMarkdown, MarkdownText } from "../markdown";
 import { ErrorLine, RenderNode } from "../node-renderer";
-import { InTableContext, propsKey, toneColor, toneMutedColor, useUiRuntime, type ImageUrl } from "../runtime";
+import { WorkspaceImageContext, InTableContext, propsKey, toneColor, toneMutedColor, useUiRuntime, type ImageUrl } from "../runtime";
 import { useItemFeedback } from "./feedback";
 
 export function Text({ props }: { props: Props }) {
@@ -244,12 +244,14 @@ export function LoadedImageView({
   alt,
   height = 200,
   zoomable = true,
+  openImage,
 }: {
   src: string;
   alt?: string | null;
   height?: number;
   /** Tapping opens the image full size; off where the image sits inside another tap target. */
   zoomable?: boolean;
+  openImage?: ((path: string) => boolean) | null;
 }) {
   const { theme, loadImage } = useUiRuntime();
   const [state, setState] = useState<ImageUrl | null>(null);
@@ -317,7 +319,7 @@ export function LoadedImageView({
   return (
     <View style={{ gap: 4 }}>
       {zoomable ? (
-        <Pressable accessibilityRole="imagebutton" accessibilityLabel={`View ${alt ?? src} full size`} onPress={() => setZoomed(true)}>
+        <Pressable accessibilityRole="imagebutton" accessibilityLabel={`View ${alt ?? src} full size`} onPress={() => { if (!openImage?.(src)) setZoomed(true); }}>
           {picture(height)}
         </Pressable>
       ) : (
@@ -344,7 +346,8 @@ export function LoadedImageView({
 export function Image({ props }: { props: Props }) {
   const src = text(props.src);
   const alt = optionalText(props.alt);
-  return <LoadedImageView src={src} alt={alt} height={220} />;
+  const openImage = React.useContext(WorkspaceImageContext);
+  return <LoadedImageView src={src} alt={alt} height={220} openImage={openImage} />;
 }
 
 export function File({ props }: { props: Props }) {
