@@ -238,7 +238,7 @@ function Editor({
           }}
         />
       ))}
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <SmallButton label="Save" primary onPress={onSave} />
         <SmallButton label="Cancel" onPress={onCancel} />
       </View>
@@ -253,6 +253,8 @@ function SmallButton({ label, primary = false, onPress }: { label: string; prima
       accessibilityRole="button"
       onPress={onPress}
       style={{
+        maxWidth: "100%",
+        minWidth: 0,
         paddingHorizontal: 10,
         paddingVertical: 5,
         borderRadius: 6,
@@ -261,7 +263,7 @@ function SmallButton({ label, primary = false, onPress }: { label: string; prima
         borderColor: primary ? theme.colors.accent : theme.colors.border,
       }}
     >
-      <Text style={{ color: primary ? theme.colors.accentForeground : theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>
+      <Text style={{ color: primary ? theme.colors.accentForeground : theme.colors.foreground, fontSize: 12, fontWeight: "600", flexShrink: 1, minWidth: 0 }}>
         {label}
       </Text>
     </Pressable>
@@ -307,6 +309,8 @@ export function Other({ props }: { props: Props }) {
         onPress={() => setOpen(true)}
         style={{
           alignSelf: "flex-start",
+          maxWidth: "100%",
+          minWidth: 0,
           paddingHorizontal: 12,
           paddingVertical: 7,
           borderRadius: 8,
@@ -315,7 +319,7 @@ export function Other({ props }: { props: Props }) {
           borderColor: theme.colors.border,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600", flexShrink: 1, minWidth: 0 }}>{label}</Text>
       </Pressable>
     );
   }
@@ -342,7 +346,7 @@ export function Other({ props }: { props: Props }) {
           minHeight: 64,
         }}
       />
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, minWidth: 0, maxWidth: "100%" }}>
         <SmallButton
           label="Send"
           primary
