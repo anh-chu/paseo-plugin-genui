@@ -56,7 +56,7 @@ export function Row({ props }: { props: Props }) {
     <View
       style={{
         flexDirection: compact ? "column" : "row",
-        flexWrap: "wrap",
+        flexWrap: compact ? "nowrap" : "wrap",
         gap: compact ? 8 : 12,
         alignItems: "stretch",
         minWidth: 0,

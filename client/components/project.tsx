@@ -1,5 +1,5 @@
 import { Icon } from "@getpaseo/plugin/client/react-native";
-import { ExternalLink } from "@getpaseo/plugin/client/ui";
+import { openExternalUrl } from "@getpaseo/plugin/client";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../typography";
@@ -251,7 +251,7 @@ export function Commits({ props }: { props: Props }) {
 }
 
 export function PullRequest({ props }: { props: Props }) {
-  const { theme, agentId } = useUiRuntime();
+  const { theme, agentId, platform } = useUiRuntime();
   const projectRpc = useProjectRpc();
   const rawTarget = optionalText(props.target);
   const parsedTarget = parsePullRequestTarget(rawTarget);
@@ -289,31 +289,77 @@ export function PullRequest({ props }: { props: Props }) {
   }
 
   const pr = state.pullRequest;
+  const { colors } = theme;
+  const status = {
+    open: { label: "Open", icon: "GitPullRequest", color: colors.statusSuccess },
+    draft: { label: "Draft", icon: "GitPullRequestDraft", color: colors.foregroundMuted },
+    merged: { label: "Merged", icon: "GitMerge", color: "#9866d9" },
+    closed: { label: "Closed", icon: "GitPullRequestClosed", color: colors.statusDanger },
+  }[pr.state];
+  const review = {
+    none: "No review decision",
+    approved: "Approved",
+    changes_requested: "Changes requested",
+    review_requested: "Review requested",
+    review_required: "Review required",
+  }[pr.review.state];
+  const checks = checkCounts(pr.checks) || "No checks";
+  const open = () => void openExternalUrl(pr.url);
+  // React Native Web renders a link-role Pressable without an href as a div.
+  const keyboard = platform === "web" ? {
+    onKeyDownCapture(event: React.KeyboardEvent) {
+      if (event.key !== "Enter" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) open();
+    },
+  } : {};
   return (
-    <View
-      style={{
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`GitHub pull request #${pr.number}, ${status.label}, ${pr.title}, ${pr.headRef} to ${pr.baseRef}, ${checks}, ${review}`}
+      {...keyboard}
+      onPress={open}
+      style={({ pressed }) => ({
         borderRadius: 8,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
+        borderColor: colors.border,
+        backgroundColor: colors.surface2,
         padding: 12,
         gap: 6,
-      }}
+        opacity: pressed ? 0.75 : 1,
+      })}
     >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <ExternalLink href={pr.url}>
-          <Text style={{ color: theme.colors.accent, fontSize: 13.5, fontWeight: "600" }}>
-            #{pr.number} {pr.title}
-          </Text>
-        </ExternalLink>
-        <Text style={{ color: theme.colors.statusSuccess, fontSize: 11.5, fontWeight: "600" }}>
-          {pr.state}
-        </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <Icon name={status.icon} size={15} color={status.color} />
+        <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>{status.label}</Text>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>#{pr.number}</Text>
       </View>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-        {pr.headRef} → {pr.baseRef} · Checks: {checkCounts(pr.checks)} · Review: {pr.review.state}
+      <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: "600" }}>{pr.title}</Text>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+        {pr.headRef} → {pr.baseRef}
       </Text>
-    </View>
+      <View
+        style={{
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.border,
+          paddingTop: 8,
+          marginTop: 2,
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 8,
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, maxWidth: "100%" }}>
+          {checks} · {review}
+        </Text>
+        <View style={{ marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "600" }}>GitHub</Text>
+          <Icon name="ExternalLink" size={12} color={colors.accent} />
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
