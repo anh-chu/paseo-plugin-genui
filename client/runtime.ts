@@ -133,18 +133,23 @@ export function usePersistedState<T>(
   id: string,
   initial: T,
   accept: (stored: unknown) => T | null,
+  fallbackIds: readonly string[] = [],
 ): [T, (next: T | ((previous: T) => T)) => void] {
   const { blockKey } = useUiRuntime();
-  const key = blockKey === null ? `genui:mem:${id}` : `${blockKey}:local:${id}`;
+  const prefix = blockKey === null ? "genui:mem:" : `${blockKey}:local:`;
+  const key = prefix + id;
   const read = (from: string): T => {
-    const raw = readStorage(from);
-    if (raw === null) return initial;
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return accept(parsed) ?? initial;
-    } catch {
-      return initial;
+    for (const candidate of [from, ...fallbackIds.map((fallbackId) => prefix + fallbackId)]) {
+      const raw = readStorage(candidate);
+      if (raw === null) continue;
+      try {
+        const value = accept(JSON.parse(raw));
+        if (value !== null) return value;
+      } catch {
+        // Ignore invalid data and try the next saved key.
+      }
     }
+    return initial;
   };
   // The value belongs to the key it was read under: when the key changes, the
   // value is read again rather than carried over and written under the new key.

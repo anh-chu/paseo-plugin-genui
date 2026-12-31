@@ -445,14 +445,20 @@ export function Plan({ props }: { props: Props }) {
 
 export function Decision({ props }: { props: Props }) {
   const { theme, monoFont, run } = useUiRuntime();
-  const feedback = useItemFeedback(`decision:${propsKey(props.options)}`, { comments: props.comments === true, editable: false });
+  const { comments, ...weightProps } = props;
+  const feedback = useItemFeedback(`decision:${propsKey(props.options)}`, { comments: comments === true, editable: false });
   const parsed = readDecision(props.options, props.criteria);
   if (!parsed.ok) return <ErrorLine message={parsed.error} />;
   const { model } = parsed;
   const [weights, setWeights] = usePersistedState<number[]>(
-    `decision:${propsKey(props)}`,
+    `decision:${propsKey(weightProps)}`,
     model.criteria.map((c) => c.weight),
     (v) => (Array.isArray(v) && v.length === model.criteria.length ? v.map((n) => Number(n) || 0) : null),
+    // Older versions also included the comment flag in the saved key.
+    [
+      `decision:${propsKey({ ...weightProps, comments: true })}`,
+      `decision:${propsKey({ ...weightProps, comments: false })}`,
+    ],
   );
 
   const ranked = rankOptions(model, weights);

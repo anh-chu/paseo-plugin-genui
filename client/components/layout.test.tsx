@@ -34,7 +34,7 @@ vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: () => undefined }))
 const { compile, evaluate, initialState } = await import("../../shared/core");
 const { DefaultCommentsContext, registerRenderers, RenderNode } = await import("../node-renderer");
 const { propsKey, usePersistedState, UiRuntimeContext } = await import("../runtime");
-const { readStorage } = await import("../web");
+const { readStorage, writeStorage } = await import("../web");
 const { List } = await import("./content");
 const { Steps, Table } = await import("./data");
 const { Findings } = await import("./dev");
@@ -212,6 +212,61 @@ ${name}(${args}${comments})`;
 
     expect(renderer.root.findByType(Tabs).props.props).not.toHaveProperty("comments");
     expect(texts(renderer)).toContain("Comment");
+  });
+
+  const decisionOptions = [{ name: "Fast", scores: [5, 0] }, { name: "Stable", scores: [0, 5] }];
+  const decisionCriteria = [{ name: "Speed", weight: 1 }, { name: "Reliability", weight: 2 }];
+  const decisionProps = { options: decisionOptions, criteria: decisionCriteria };
+  const decisionKey = (props: typeof decisionProps & { comments?: boolean }) =>
+    `${blockKey}:local:decision:${propsKey(props)}`;
+
+  function decisionView(enabled: boolean) {
+    const node = nodeFrom(`Decision(${JSON.stringify(decisionOptions)}, ${JSON.stringify(decisionCriteria)})`);
+    return (
+      <DefaultCommentsContext.Provider value={enabled}>
+        <RenderNode node={node} />
+      </DefaultCommentsContext.Provider>
+    );
+  }
+
+  function decisionRanking(renderer: ReactTestRenderer) {
+    return renderer.root
+      .findAll((node) => (node.type as unknown) === "Text" && node.children[0] === "Go with ")
+      .map((node) => node.children.join(""));
+  }
+
+  it("keeps edited Decision weights and ranking when default comments change", () => {
+    const renderer = render(decisionView(false));
+    expect(decisionRanking(renderer)).toEqual(["Go with Stable", "Go with Fast"]);
+    press(renderer, "+");
+    press(renderer, "+");
+    expect(readStorage(decisionKey(decisionProps))).toBe("[3,2]");
+
+    for (const enabled of [true, false]) {
+      act(() => {
+        renderer.update(
+          <UiRuntimeContext.Provider value={runtime()}>{decisionView(enabled)}</UiRuntimeContext.Provider>,
+        );
+      });
+      expect(texts(renderer).includes("Comment")).toBe(enabled);
+      expect(decisionRanking(renderer)).toEqual(["Go with Fast", "Go with Stable"]);
+    }
+  });
+
+  it.each([true, false])("loads weights from the old comments:%s key and saves edits under the shared key", (comments) => {
+    const oldKey = decisionKey({ ...decisionProps, comments });
+    const sharedKey = decisionKey(decisionProps);
+    writeStorage(oldKey, "[3,2]");
+
+    const renderer = render(decisionView(false));
+    expect(decisionRanking(renderer)).toEqual(["Go with Fast", "Go with Stable"]);
+    press(renderer, "+");
+    expect(readStorage(sharedKey)).toBe("[4,2]");
+    expect(readStorage(oldKey)).toBe("[3,2]");
+
+    const reopened = render(decisionView(true));
+    press(reopened, "+");
+    expect(readStorage(sharedKey)).toBe("[5,2]");
   });
 });
 
