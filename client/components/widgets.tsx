@@ -414,7 +414,7 @@ export function Plan({ props }: { props: Props }) {
           </View>
         );
       })}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0, maxWidth: "100%" }}>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
           {total.total ? `Estimated total: ${formatQuantity(total.total)}` : `${checked.filter(Boolean).length} steps selected`}
         </Text>
@@ -427,13 +427,15 @@ export function Plan({ props }: { props: Props }) {
               if (msg) void run([{ kind: "action", type: "send", text: msg }]);
             }}
             style={{
+              maxWidth: "100%",
+              minWidth: 0,
               paddingHorizontal: 12,
               paddingVertical: 7,
               borderRadius: 8,
               backgroundColor: theme.colors.accent,
             }}
           >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600" }}>
+            <Text style={{ color: theme.colors.accentForeground, fontSize: 12.5, fontWeight: "600", flexShrink: 1, minWidth: 0 }}>
               {submitLabel}
             </Text>
           </Pressable>
@@ -554,6 +556,8 @@ export function Decision({ props }: { props: Props }) {
                 }}
                 style={{
                   alignSelf: "flex-start",
+                  maxWidth: "100%",
+                  minWidth: 0,
                   paddingHorizontal: 10,
                   paddingVertical: 5,
                   borderRadius: 6,
@@ -565,6 +569,8 @@ export function Decision({ props }: { props: Props }) {
                     color: isLeader ? theme.colors.accentForeground : theme.colors.foreground,
                     fontSize: 12,
                     fontWeight: "600",
+                    flexShrink: 1,
+                    minWidth: 0,
                   }}
                 >
                   Go with {opt.name}

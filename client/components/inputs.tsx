@@ -297,6 +297,8 @@ export function Choice({ props }: { props: Props }) {
           backgroundColor: theme.colors.surface2,
           padding: 4,
           borderRadius: 8,
+          minWidth: 0,
+          maxWidth: "100%",
         }}
       >
         {options.map((opt, idx) => {
@@ -309,6 +311,7 @@ export function Choice({ props }: { props: Props }) {
               style={{
                 flex: 1,
                 minWidth: 72,
+                maxWidth: "100%",
                 paddingHorizontal: 10,
                 paddingVertical: 6,
                 borderRadius: 6,
@@ -321,6 +324,9 @@ export function Choice({ props }: { props: Props }) {
                   color: active ? theme.colors.accentForeground : theme.colors.foreground,
                   fontSize: 12.5,
                   fontWeight: active ? "600" : "400",
+                  flexShrink: 1,
+                  minWidth: 0,
+                  textAlign: "center",
                 }}
               >
                 {itemText(opt)}
@@ -798,7 +804,7 @@ export function Swatches({ props }: { props: Props }) {
   return (
     <View style={{ gap: 6 }}>
       <FieldLabel label={label} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, minWidth: 0, maxWidth: "100%" }}>
         {parsed.colors.map((swatch, idx) => {
           const active = binding ? sameColor(binding.value, swatch.value) : false;
           return (
@@ -808,6 +814,8 @@ export function Swatches({ props }: { props: Props }) {
                 if (binding) setValue(binding.name, swatch.value);
               }}
               style={{
+                maxWidth: "100%",
+                minWidth: 0,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 6,
@@ -824,12 +832,13 @@ export function Swatches({ props }: { props: Props }) {
                   width: 14,
                   height: 14,
                   borderRadius: 7,
+                  flexShrink: 0,
                   backgroundColor: swatch.value,
                   borderWidth: StyleSheet.hairlineWidth,
                   borderColor: theme.colors.border,
                 }}
               />
-              <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12, flexShrink: 1, minWidth: 0 }}>
                 {swatch.name ?? swatch.value}
               </Text>
             </Pressable>
@@ -1018,6 +1027,8 @@ export function Button({ props }: { props: Props }) {
       }}
       style={{
         alignSelf: "flex-start",
+        maxWidth: "100%",
+        minWidth: 0,
         opacity: sendState === "locked" ? 0.45 : 1,
         flexDirection: "row",
         alignItems: "center",
@@ -1030,8 +1041,16 @@ export function Button({ props }: { props: Props }) {
         borderColor: variant === "secondary" ? theme.colors.border : bg,
       }}
     >
-      {isQueued || isChosen ? <Icon name="Check" size={14} color={fg} /> : iconName ? <Icon name={iconName} size={14} color={fg} /> : null}
-      <Text style={{ color: fg, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
+      {isQueued || isChosen ? (
+        <View style={{ flexShrink: 0 }}>
+          <Icon name="Check" size={14} color={fg} />
+        </View>
+      ) : iconName ? (
+        <View style={{ flexShrink: 0 }}>
+          <Icon name={iconName} size={14} color={fg} />
+        </View>
+      ) : null}
+      <Text style={{ color: fg, fontSize: 12.5, fontWeight: "600", flexShrink: 1, minWidth: 0 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -1054,8 +1073,8 @@ export function ButtonGroup({ buttons }: { buttons: readonly GroupedButton[] }) 
   );
   return (
     <ButtonNoteContext.Provider value={note}>
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+      <View style={{ gap: 8, minWidth: 0, maxWidth: "100%" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0, maxWidth: "100%" }}>
           {buttons.map((b) => (
             <React.Fragment key={b.key}>{b.element}</React.Fragment>
           ))}
@@ -1110,7 +1129,7 @@ export function Form({ props }: { props: Props }) {
           )}
         </View>
       ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, minWidth: 0, maxWidth: "100%" }}>
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -1121,13 +1140,15 @@ export function Form({ props }: { props: Props }) {
             }}
             style={{
               alignSelf: "flex-start",
+              maxWidth: "100%",
+              minWidth: 0,
               paddingHorizontal: 14,
               paddingVertical: 8,
               borderRadius: 8,
               backgroundColor: theme.colors.accent,
             }}
           >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 13, fontWeight: "600" }}>
+            <Text style={{ color: theme.colors.accentForeground, fontSize: 13, fontWeight: "600", flexShrink: 1, minWidth: 0 }}>
               {submitLabel}
             </Text>
           </Pressable>
@@ -1151,8 +1172,8 @@ export function FollowUps({ props }: { props: Props }) {
   const showNote = props.note === true && prompts.length > 0 && !answer && !superseded;
 
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+    <View style={{ gap: 8, minWidth: 0, maxWidth: "100%" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, minWidth: 0, maxWidth: "100%" }}>
         {prompts.map((prompt, idx) => (
           <Pressable
             key={idx}
@@ -1163,15 +1184,17 @@ export function FollowUps({ props }: { props: Props }) {
               void run(attached.actions);
             }}
           style={{
+            maxWidth: "100%",
+            minWidth: 0,
             paddingHorizontal: 10,
             paddingVertical: 6,
-            borderRadius: 999,
+            borderRadius: 14,
             backgroundColor: theme.colors.surface2,
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{prompt}</Text>
+          <Text style={{ color: theme.colors.foreground, fontSize: 12, flexShrink: 1, minWidth: 0 }}>{prompt}</Text>
           </Pressable>
         ))}
       </View>
