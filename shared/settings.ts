@@ -12,6 +12,7 @@ export const genuiSettings = defineSettings({
     webLookups: z.boolean().default(true),
     extraFolders: z.string().default(""),
     sidebarItem: z.boolean().default(true),
+    defaultComments: z.boolean().default(false),
   }),
 });
 

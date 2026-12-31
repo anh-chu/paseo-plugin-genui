@@ -1,4 +1,4 @@
-import React, { Component, type ComponentClass, type ComponentType, type ReactNode } from "react";
+import React, { Component, createContext, useContext, type ComponentClass, type ComponentType, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import type { ComponentName } from "../shared/core/catalog";
 import { defineClass } from "../shared/core/define-class";
@@ -16,6 +16,18 @@ export interface GroupedButton {
 
 let renderersMap: Record<ComponentName, ComponentType<{ props: Props }>> | null = null;
 let buttonGroupComponent: ComponentType<{ buttons: readonly GroupedButton[] }> | null = null;
+
+export const DefaultCommentsContext = createContext(false);
+
+const COMMENTABLE_COMPONENTS = new Set<ComponentName>([
+  "Table",
+  "Steps",
+  "List",
+  "OptionCards",
+  "Findings",
+  "Plan",
+  "Decision",
+]);
 
 export function registerRenderers(
   map: Record<ComponentName, ComponentType<{ props: Props }>>,
@@ -72,6 +84,7 @@ export function LoadingPlaceholder({
 }
 
 export function RenderNode({ node }: { node: UiNode }): ReactNode {
+  const defaultComments = useContext(DefaultCommentsContext);
   if (node.type === "Error") return <ErrorLine message={text(node.props.message)} />;
   if (node.type === "Loading") {
     return (
@@ -83,7 +96,10 @@ export function RenderNode({ node }: { node: UiNode }): ReactNode {
   }
   if (!renderersMap) return null;
   const Renderer = renderersMap[node.type];
-  return <Renderer props={node.props} />;
+  const props = defaultComments && COMMENTABLE_COMPONENTS.has(node.type) && !Object.hasOwn(node.props, "comments")
+    ? { ...node.props, comments: true }
+    : node.props;
+  return <Renderer props={props} />;
 }
 
 /** Buttons and Other sit together in one wrapping, left-aligned group. */

@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { openExternalUrl, useAgent, usePaseo, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { openExternalUrl, useAgent, usePaseo, useSettings, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,9 +15,11 @@ import {
 } from "../shared/core";
 import type { Action, Diagnostic, Value } from "../shared/core/types";
 import type { GenUiBlockData, GenUiTextData } from "../shared/rpc";
+import { genuiSettings } from "../shared/settings";
 import { useAudioLoader, useImageLoader, useLoadedData, useTextLoader, type FileScope } from "./loaders";
 import { appTitle } from "../shared/logic/app-title";
 import { composeReply } from "../shared/logic/reply";
+import { DefaultCommentsContext } from "./node-renderer";
 import { RenderNodes } from "./render";
 import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
 import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
@@ -85,6 +87,8 @@ export function LiveUi({
   footerLabel?: string;
 }) {
   const toast = useToast();
+  const settings = useSettings(genuiSettings);
+  const defaultComments = settings.status === "ready" && settings.values.defaultComments;
   const initial = useMemo(() => initialState(program, data), [program, data]);
   const [changed, setChanged] = useState(() => readStoredValues(stateKey));
   const state = useMemo(
@@ -233,7 +237,9 @@ export function LiveUi({
       <UiRuntimeContext.Provider value={runtime}>
         <View style={{ gap: 6, marginVertical: 4, minWidth: 0, maxWidth: "100%" }}>
           <View style={{ gap: compact ? 8 : 10, minWidth: 0 }}>
-            <RenderNodes nodes={roots} isolate />
+            <DefaultCommentsContext.Provider value={defaultComments}>
+              <RenderNodes nodes={roots} isolate />
+            </DefaultCommentsContext.Provider>
           </View>
           <SourceFooter
             source={source}

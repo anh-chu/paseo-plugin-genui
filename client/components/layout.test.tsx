@@ -1,5 +1,5 @@
-// Renders Tabs with the real List and item comments. react-native and the
-// Paseo client modules are stubbed with plain host elements.
+// Renders layouts and item comments with real component renderers.
+// React Native and the Paseo client modules are stubbed with plain host elements.
 import React from "react";
 import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,13 +32,17 @@ vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: () => undefined }))
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { compile, evaluate, initialState } = await import("../../shared/core");
-const { registerRenderers, RenderNode } = await import("../node-renderer");
+const { DefaultCommentsContext, registerRenderers, RenderNode } = await import("../node-renderer");
 const { propsKey, usePersistedState, UiRuntimeContext } = await import("../runtime");
-const { readStorage } = await import("../web");
+const { readStorage, writeStorage } = await import("../web");
 const { List } = await import("./content");
+const { Steps, Table } = await import("./data");
+const { Findings } = await import("./dev");
+const { OptionCards } = await import("./inputs");
 const { Tabs } = await import("./layout");
+const { Decision, Plan } = await import("./widgets");
 
-registerRenderers({ List, Tabs } as never, () => null);
+registerRenderers({ Decision, Findings, List, OptionCards, Plan, Steps, Table, Tabs } as never, () => null);
 
 let blockCount = 0;
 let blockKey = "";
@@ -145,6 +149,124 @@ describe("Tabs", () => {
     expect(texts(renderer)).not.toContain("Only in the second tab");
     const firstNotes = JSON.parse(readStorage(`${blockKey}:local:feedback:list:${propsKey(firstItems)}`) ?? "{}");
     expect(firstNotes).toEqual({ 0: { comment: "Only in the first tab" } });
+  });
+});
+
+describe("Default item comments", () => {
+  function nodeFrom(source: string) {
+    const { program } = compile(source);
+    expect(program).not.toBeNull();
+    const { roots } = evaluate(program!, initialState(program!));
+    expect(roots).toHaveLength(1);
+    return roots[0]!;
+  }
+
+  it.each([
+    ["Table", '["Item"], [["Example"]]'],
+    ["Steps", '[{ title: "Example" }]'],
+    ["List", '[{ title: "Example" }]'],
+    ["OptionCards", '$selection, [{ value: "example", title: "Example" }]'],
+    ["Findings", '[{ severity: "info", title: "Example" }]'],
+    ["Plan", '[{ title: "Example" }]'],
+    ["Decision", '[{ name: "Example", scores: [3] }], ["Fit"]'],
+  ])("defaults comments for %s and preserves explicit values", (name, args) => {
+    const source = (comments = "") => `$selection = ""
+${name}(${args}${comments})`;
+    const omitted = nodeFrom(source());
+    const renderer = render(<RenderNode node={omitted} />);
+    expect(texts(renderer)).not.toContain("Comment");
+
+    function update(node: typeof omitted, enabled: boolean) {
+      act(() => {
+        renderer.update(
+          <UiRuntimeContext.Provider value={runtime()}>
+            <DefaultCommentsContext.Provider value={enabled}>
+              <RenderNode node={node} />
+            </DefaultCommentsContext.Provider>
+          </UiRuntimeContext.Provider>,
+        );
+      });
+    }
+
+    update(omitted, true);
+    expect(texts(renderer)).toContain("Comment");
+    expect(omitted.props).not.toHaveProperty("comments");
+
+    update(nodeFrom(source(", comments: false")), true);
+    expect(texts(renderer)).not.toContain("Comment");
+
+    update(nodeFrom(source(", comments: true")), false);
+    expect(texts(renderer)).toContain("Comment");
+
+    update(omitted, false);
+    expect(texts(renderer)).not.toContain("Comment");
+  });
+
+  it("applies to a List nested in Tabs without passing comments to Tabs", () => {
+    const node = nodeFrom('Tabs(["Items"], [List([{ title: "Example" }])])');
+    const renderer = render(
+      <DefaultCommentsContext.Provider value={true}>
+        <RenderNode node={node} />
+      </DefaultCommentsContext.Provider>,
+    );
+
+    expect(renderer.root.findByType(Tabs).props.props).not.toHaveProperty("comments");
+    expect(texts(renderer)).toContain("Comment");
+  });
+
+  const decisionOptions = [{ name: "Fast", scores: [5, 0] }, { name: "Stable", scores: [0, 5] }];
+  const decisionCriteria = [{ name: "Speed", weight: 1 }, { name: "Reliability", weight: 2 }];
+  const decisionProps = { options: decisionOptions, criteria: decisionCriteria };
+  const decisionKey = (props: typeof decisionProps & { comments?: boolean }) =>
+    `${blockKey}:local:decision:${propsKey(props)}`;
+
+  function decisionView(enabled: boolean) {
+    const node = nodeFrom(`Decision(${JSON.stringify(decisionOptions)}, ${JSON.stringify(decisionCriteria)})`);
+    return (
+      <DefaultCommentsContext.Provider value={enabled}>
+        <RenderNode node={node} />
+      </DefaultCommentsContext.Provider>
+    );
+  }
+
+  function decisionRanking(renderer: ReactTestRenderer) {
+    return renderer.root
+      .findAll((node) => (node.type as unknown) === "Text" && node.children[0] === "Go with ")
+      .map((node) => node.children.join(""));
+  }
+
+  it("keeps edited Decision weights and ranking when default comments change", () => {
+    const renderer = render(decisionView(false));
+    expect(decisionRanking(renderer)).toEqual(["Go with Stable", "Go with Fast"]);
+    press(renderer, "+");
+    press(renderer, "+");
+    expect(readStorage(decisionKey(decisionProps))).toBe("[3,2]");
+
+    for (const enabled of [true, false]) {
+      act(() => {
+        renderer.update(
+          <UiRuntimeContext.Provider value={runtime()}>{decisionView(enabled)}</UiRuntimeContext.Provider>,
+        );
+      });
+      expect(texts(renderer).includes("Comment")).toBe(enabled);
+      expect(decisionRanking(renderer)).toEqual(["Go with Fast", "Go with Stable"]);
+    }
+  });
+
+  it.each([true, false])("loads weights from the old comments:%s key and saves edits under the shared key", (comments) => {
+    const oldKey = decisionKey({ ...decisionProps, comments });
+    const sharedKey = decisionKey(decisionProps);
+    writeStorage(oldKey, "[3,2]");
+
+    const renderer = render(decisionView(false));
+    expect(decisionRanking(renderer)).toEqual(["Go with Fast", "Go with Stable"]);
+    press(renderer, "+");
+    expect(readStorage(sharedKey)).toBe("[4,2]");
+    expect(readStorage(oldKey)).toBe("[3,2]");
+
+    const reopened = render(decisionView(true));
+    press(reopened, "+");
+    expect(readStorage(sharedKey)).toBe("[5,2]");
   });
 });
 
