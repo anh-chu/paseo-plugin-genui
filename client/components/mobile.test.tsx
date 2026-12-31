@@ -29,7 +29,10 @@ vi.mock("@getpaseo/plugin/client/react-native", () => ({
   useToast: () => ({ show: () => undefined }),
 }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({ ExternalLink: () => null }));
-vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: () => undefined }));
+const openUrl = vi.fn();
+const rpc = { pullRequest: vi.fn() };
+vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: (...args: unknown[]) => openUrl(...args) }));
+vi.mock("../loaders", () => ({ useProjectRpc: () => rpc }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,5 +104,43 @@ describe("Select", () => {
     expect(select.props.value).toBe("1");
     act(() => select.props.onChange({ target: { value: "0" } }));
     expect(setValue).toHaveBeenLastCalledWith("x", "a");
+  });
+});
+
+describe("compact card layout", () => {
+  it.each([true, false])("wraps only horizontal rows (compact=%s)", async (compact) => {
+    const { Row } = await import("./layout");
+    const { registerRenderers } = await import("../node-renderer");
+    const { Badge } = await import("./content");
+    registerRenderers({ Badge } as never, () => null);
+    const children = ["Passing", "Failing", "Pending"].map((text) => ({
+      kind: "node", type: "Badge", key: text, props: { text },
+    }));
+    const r = render(<Row props={{ children } as never} />, { compact, platform: "ios" });
+    const style = r.root.findByType("View" as never).props.style;
+    expect(style.flexDirection).toBe(compact ? "column" : "row");
+    expect(style.flexWrap).toBe(compact ? "nowrap" : "wrap");
+    expect(texts(r)).toEqual(["Passing", "Failing", "Pending"]);
+  });
+
+  it.each(["Open", "Draft", "Merged", "Closed"])("links the whole %s card", async (label) => {
+    const { PullRequest } = await import("./project");
+    const url = "https://github.com/acme/worker/pull/142";
+    const title = "Open files on mobile and let users choose the workspace viewer for local images";
+    rpc.pullRequest.mockResolvedValueOnce({
+      ok: true,
+      pullRequest: {
+        state: label.toLowerCase(), number: 142, title, url, headRef: "feature", baseRef: "main",
+        checks: { passed: 0, failed: 0, pending: 0 }, review: { state: "changes_requested" },
+      },
+    });
+    const r = render(<PullRequest props={{}} />, { compact: true, platform: "ios" });
+    await act(async () => {});
+    const card = r.root.findByType("Pressable" as never);
+    expect(card.props.accessibilityRole).toBe("link");
+    expect(texts(r)).toEqual(expect.arrayContaining([label, title, "No checks", "Changes requested"]));
+    openUrl.mockClear();
+    card.props.onPress();
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith(url);
   });
 });
