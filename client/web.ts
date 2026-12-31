@@ -302,9 +302,44 @@ export function mountSandboxedAppIframe(
 }
 
 // workspaceLayout was added in Paseo 0.19. Keep the plugin compatible with the 0.14 SDK.
+type TabSnapshot = {
+  focusedTabId: string | null;
+  focusedPaneId: string | null;
+  tabs: readonly { id: string; panelId: string; paneId: string | null }[];
+};
+
 export type WorkspaceLayout = (workspaceId: string) => {
+  get?(): TabSnapshot;
+  subscribe?(listener: () => void): () => void;
+  focus?(id: string): void;
   open(target: { panelId: "paseo/file"; params: { path: string; lineStart?: number } }): unknown;
 };
+
+// Closing a file normally selects its neighbor, which may be an unrelated chat.
+// Only follow a direct chat -> file -> close transition within the same pane.
+function returnOnClose(layout: ReturnType<WorkspaceLayout>, before: TabSnapshot, result: unknown) {
+  if (!layout.get || !layout.subscribe || !layout.focus || !result || typeof result !== "object" || !("tabId" in result)) return;
+  const id = result.tabId;
+  const chat = before.tabs.find(t => t.id === before.focusedTabId);
+  if (!chat || chat.panelId !== "paseo/agent" || !chat.paneId || chat.paneId !== before.focusedPaneId) return;
+  const current = layout.get();
+  const file = current.tabs.find(t => t.id === id);
+  if (current.focusedTabId !== id || file?.panelId !== "paseo/file" ||
+      (file.paneId !== null && file.paneId !== chat.paneId)) return;
+
+  const stop = layout.subscribe(() => {
+    const next = layout.get!();
+    const origin = next.tabs.find(t => t.id === chat.id);
+    const samePane = next.focusedPaneId === chat.paneId && origin?.paneId === chat.paneId &&
+      origin.panelId === "paseo/agent";
+    const remaining = next.tabs.find(t => t.id === id);
+    if (samePane && next.focusedTabId === id && remaining?.paneId === file.paneId) return;
+    stop();
+    // Switching tabs while the viewer is open cancels the return.
+    if (!samePane || remaining || next.focusedTabId === chat.id || !next.focusedTabId) return;
+    layout.focus!(chat.id);
+  });
+}
 
 const windowsRoot = /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i;
 
@@ -323,6 +358,21 @@ function filePath(path: string, cwd?: string): string | null {
   return root + parts.join(separator);
 }
 
+export function openWorkspaceImage(
+  path: string,
+  agent?: { cwd: string; workspaceId: string } | null,
+  layout?: WorkspaceLayout,
+): boolean {
+  // Thread aliases and /tmp can map to a different host path in the image loader.
+  if (!layout || !/\.(?:png|jpe?g|gif|webp|avif|bmp|svg|heic|heif|tiff?)$/i.test(path)) return false;
+  if (/^(?:\$|~|\/tmp\/|[\\/]{2})/.test(path)) return false;
+  try {
+    return openWorkspaceFile(path, undefined, agent, layout);
+  } catch {
+    return false;
+  }
+}
+
 export function openWorkspaceFile(
   requested: string,
   line?: number,
@@ -336,7 +386,10 @@ export function openWorkspaceFile(
     // A repeated URL can be ignored after the user closes the tab. Send a fresh open each time.
     const start = Math.round(line ?? 0);
     const params = Number.isSafeInteger(start) && start > 0 ? { path, lineStart: start } : { path };
-    workspaceLayout(agent.workspaceId).open({ panelId: "paseo/file", params });
+    const layout = workspaceLayout(agent.workspaceId);
+    const before = layout.get?.();
+    const result = layout.open({ panelId: "paseo/file", params });
+    if (before) returnOnClose(layout, before, result);
     return true;
   }
 

@@ -8,7 +8,7 @@ import { hotspotPoints, imageRef } from "../../shared/logic/references-model";
 import { asRecord, finiteNumber, list, optionalText, text, type Props } from "../../shared/logic/values";
 import { useGeocodePlace, useImageSearch, useMapTileLoader } from "../loaders";
 import { ErrorLine } from "../node-renderer";
-import { useUiRuntime, type ImageUrl } from "../runtime";
+import { WorkspaceImageContext, useUiRuntime, type ImageUrl } from "../runtime";
 import { LoadedImageView } from "./content";
 import { ImageLightbox } from "./image-lightbox";
 
@@ -124,6 +124,7 @@ function GalleryLightbox({
 
 export function Gallery({ props }: { props: Props }) {
   const { theme, compact } = useUiRuntime();
+  const openImage = React.useContext(WorkspaceImageContext);
   const rawItems = list(props.images);
   const cols = compact ? 1 : Math.max(1, Math.min(4, finiteNumber(props.columns) ?? 2));
   const [selected, setSelected] = useState<{ src?: string; query?: string; caption: string | null } | null>(
@@ -153,7 +154,10 @@ export function Gallery({ props }: { props: Props }) {
           {row.map((item, cIdx) => (
             <Pressable
               key={cIdx}
-              onPress={() => setSelected(item)}
+              onPress={() => {
+                if (item.src && !item.query && openImage?.(item.src)) return;
+                setSelected(item);
+              }}
               style={{
                 flex: 1,
                 borderRadius: 8,

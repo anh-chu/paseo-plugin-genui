@@ -11,6 +11,7 @@ export const genuiSettings = defineSettings({
     autoRepair: z.boolean().default(true),
     webLookups: z.boolean().default(true),
     extraFolders: z.string().default(""),
+    workspaceImages: z.boolean().default(false),
     sidebarItem: z.boolean().default(true),
   }),
 });

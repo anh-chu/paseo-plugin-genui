@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", () => ({ Platform: { OS: "web" } }));
 
-const { openWorkspaceFile, readStorage, writeStorage } = await import("./web");
+const { openWorkspaceImage, openWorkspaceFile, readStorage, writeStorage } = await import("./web");
 
 const saved = new Map<string, string>();
 let full = false;
@@ -46,6 +46,27 @@ describe("storage when localStorage is full", () => {
     writeStorage("quota:recovered", "saved");
     saved.set("quota:recovered", "changed elsewhere");
     expect(readStorage("quota:recovered")).toBe("changed elsewhere");
+  });
+});
+
+describe("openWorkspaceImage", () => {
+  const agent = { cwd: "F:/test", workspaceId: "w" };
+  it("opens local images via the host and preserves a Windows path", () => {
+    const open = vi.fn();
+    for (const path of ["a.png", "F:/test/a.png"]) {
+      expect(openWorkspaceImage(path, agent, () => ({ open }))).toBe(true);
+      expect(open).toHaveBeenLastCalledWith({ panelId: "paseo/file", params: { path: "F:/test/a.png" } });
+    }
+  });
+
+  it("keeps remote, virtual and unsupported paths in the lightbox", () => {
+    const open = vi.fn();
+    for (const path of ["https://example.org/a.jpg", "data:image/png,abc", "/tmp/a.png", "$BB_THREAD_STORAGE/a.png", "../a.png", "//host/a.png", "a.txt"]) {
+      expect(openWorkspaceImage(path, agent, () => ({ open }))).toBe(false);
+    }
+    expect(open).not.toHaveBeenCalled();
+    expect(openWorkspaceImage("a.png", agent)).toBe(false);
+    expect(openWorkspaceImage("a.png", agent, () => { throw new Error("Unavailable"); })).toBe(false);
   });
 });
 
@@ -118,5 +139,60 @@ describe("openWorkspaceFile", () => {
     const token = Buffer.from(`${agent.cwd}/${file}`).toString("base64url");
     expect(pushState).toHaveBeenCalledExactlyOnceWith(null, "", `/h/local/workspace/demo?open=file%3A${token}`);
     expect(dispatchEvent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "popstate" }));
+  });
+});
+
+describe("return to the chat that opened a file", () => {
+  const chat = { id: "from", panelId: "paseo/agent", paneId: "main" };
+  const other = { ...chat, id: "neighbor" };
+  const agent = { cwd: "/workspace", workspaceId: "w" };
+
+  function fixture(path: string, paneId: string | null = "main") {
+    const file = { id: "file", panelId: "paseo/file", paneId };
+    let state = { focusedTabId: chat.id, focusedPaneId: "main", tabs: [chat, other] as (typeof file)[] };
+    let listener: (() => void) | undefined;
+    const focus = vi.fn();
+    const layout = () => ({
+      get: () => state,
+      focus,
+      subscribe: (fn: () => void) => {
+        listener = fn;
+        return () => { listener = undefined; };
+      },
+      open: () => {
+        state = { ...state, focusedTabId: file.id, tabs: [chat, other, file] };
+        return { tabId: file.id };
+      },
+    });
+    if (path.endsWith("png")) openWorkspaceImage(path, agent, layout);
+    else openWorkspaceFile(path, undefined, agent, layout);
+    return {
+      focus,
+      change(patch: Partial<typeof state>) { state = { ...state, ...patch }; listener?.(); },
+      close() { state = { ...state, focusedTabId: other.id, tabs: state.tabs.filter(t => t !== file) }; listener?.(); },
+      listening: () => !!listener,
+    };
+  }
+
+  it.each(["sample.pdf", "photo.png", "clip.mp4"])("restores the initiating tab after closing %s", path => {
+    const f = fixture(path);
+    f.change({});
+    f.close();
+    expect(f.focus).toHaveBeenCalledExactlyOnceWith(chat.id);
+    expect(f.listening()).toBe(false);
+  });
+
+  it("handles a phone sheet and leaves an explicit tab switch alone", () => {
+    const sheet = fixture("photo.png", null);
+    sheet.close();
+    expect(sheet.focus).toHaveBeenCalledExactlyOnceWith(chat.id);
+    for (const change of [{ focusedTabId: other.id }, { focusedPaneId: "another" }, { tabs: [other] }]) {
+      const f = fixture("sample.pdf");
+      f.change(change);
+      f.close();
+      expect(f.focus).not.toHaveBeenCalled();
+      expect(f.listening()).toBe(false);
+    }
+    expect(fixture("photo.png", "side").listening()).toBe(false);
   });
 });

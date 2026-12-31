@@ -41,6 +41,8 @@ export interface UiRuntime {
   platform: "ios" | "android" | "web";
 }
 
+export const WorkspaceImageContext = createContext<((path: string) => boolean) | null>(null);
+
 export const UiRuntimeContext = createContext<UiRuntime | null>(null);
 
 export function useUiRuntime(): UiRuntime {
