@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER, turnReply } from "./shared/fallback";
+import { checkSpec, isRepairRequest, renderReplyMarkdown, repairRequest, REPAIR_ID_PREFIX, turnReply } from "./shared/fallback";
 import {
   canDeferInstructions,
   DEFERRED_INSTRUCTIONS_KEY,
@@ -152,16 +153,29 @@ export default function contribute(server: PluginServerContext) {
     const current = await settings.read();
     if (current.status === "ready" && (!current.values.autoInstructions || !current.values.autoRepair)) return;
     const agent = paseo.agents.ref(event.agent.id);
-    const page = await agent.timeline.refetch({ direction: "tail", limit: 40 });
+    let page = await agent.timeline.refetch({ direction: "tail", limit: 40 });
     if (page.error) return;
-    const items = page.entries.map((entry) => entry.item);
     const start = turnStart.get(event.agent.id);
     turnStart.delete(event.agent.id);
-    const lastUser = items.findLastIndex((item) => item.type === "user_message");
-    if (lastUser >= 0 && items[lastUser].type === "user_message" && items[lastUser].text.startsWith(REPAIR_MARKER)) return;
+    const lastInput = () => page.entries.findLast(({ item }) => item.type === "user_message")?.item;
+    let input = lastInput();
+    if (input?.type === "user_message" && isRepairRequest(input)) return;
     const reply = turnReply(page.entries, start);
     const request = await repairRequest(reply, (req) => loadAgentFile(paseo, event.agent.id, req.path, req));
-    if (request !== null) await agent.send(request);
+    if (request === null) return;
+
+    // A tool-heavy turn can push the original repair out of the tail page.
+    // Look further back only if we would otherwise send another request.
+    while (!input && page.hasOlder) {
+      const cursor = page.startCursor;
+      if (!cursor) return;
+      page = await agent.timeline.refetch({ direction: "before", cursor, limit: 40 });
+      if (page.error || page.staleCursor || page.epoch !== cursor.epoch) return;
+      if (!page.startCursor || page.startCursor.seq >= cursor.seq) return;
+      input = lastInput();
+      if (input?.type === "user_message" && isRepairRequest(input)) return;
+    }
+    await agent.send(request, { messageId: REPAIR_ID_PREFIX + randomUUID() });
   });
 
   // render_ui only reads files the plugin may already read and adds UI to the chat, so it needs no prompt.

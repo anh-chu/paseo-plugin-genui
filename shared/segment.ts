@@ -1,8 +1,18 @@
 import type { PluginTimelineItem } from "@getpaseo/plugin";
-import { findFences } from "./fallback";
+import { findFences, isRepairRequest } from "./fallback";
 
 export const GENUI_BLOCK_KIND = "genui-block";
 export const GENUI_TEXT_KIND = "genui-text";
+export const GENUI_REPAIR_KIND = "genui-repair";
+
+export function repairTimelineMessage(
+  item: { clientMessageId?: string; text: string },
+): { items: PluginTimelineItem[] } | undefined {
+  if (!item.clientMessageId || !isRepairRequest(item)) return undefined;
+  return {
+    items: [{ type: "plugin", kind: GENUI_REPAIR_KIND, version: 1, data: { text: item.text } }],
+  };
+}
 
 export type MessageSegment =
   | { readonly kind: "text"; readonly text: string }
