@@ -24,6 +24,7 @@ import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
 import { UiRuntimeContext, useTypography, type UiRuntime } from "./runtime";
 import { Text, TypographyProvider } from "./typography";
 import {
+  appColorVars,
   canRenderWebIframe,
   mountSandboxedAppIframe,
   openWorkspaceFile,
@@ -367,6 +368,8 @@ export function AppBlockView({
   const [height, setHeight] = useState(180);
   const [error, setError] = useState<string | null>(null);
   const webSupported = canRenderWebIframe();
+  // Timeline updates can supply a fresh theme object with identical iframe colors.
+  const colorVars = appColorVars(theme);
   const typography = useTypography(theme, platform);
   const typographyRef = useRef(typography);
   typographyRef.current = typography;
@@ -377,7 +380,7 @@ export function AppBlockView({
     setError(null);
     const handle = mountSandboxedAppIframe(containerRef.current, {
       html,
-      theme,
+      colorVars,
       typography: typographyRef.current,
       height,
       onHeight: setHeight,
@@ -388,7 +391,7 @@ export function AppBlockView({
       appHandleRef.current = null;
       handle.unmount();
     };
-  }, [complete, html, theme, webSupported]);
+  }, [complete, html, colorVars, webSupported]);
 
   useEffect(() => {
     appHandleRef.current?.updateTypography(typography);

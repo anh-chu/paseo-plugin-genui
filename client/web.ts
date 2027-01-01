@@ -190,10 +190,9 @@ function buildTypographyVars(typography?: HostTypography): Record<string, string
   };
 }
 
-function buildSrcdoc(html: string, theme: PluginTheme, typography?: HostTypography): string {
+export function appColorVars(theme: PluginTheme): string {
   const c = theme.colors;
-  const typoVars = buildTypographyVars(typography);
-  const vars = [
+  return [
     `--background:${c.surface0}`,
     `--card:${c.surface1}`,
     `--muted:${c.surface2}`,
@@ -207,8 +206,12 @@ function buildSrcdoc(html: string, theme: PluginTheme, typography?: HostTypograp
     `--success:${c.statusSuccess}`,
     `--warning:${c.statusWarning}`,
     `--destructive:${c.statusDanger}`,
-    ...Object.entries(typoVars).map(([k, v]) => `${k}:${v}`),
   ].join(";");
+}
+
+function buildSrcdoc(html: string, colorVars: string, typography?: HostTypography): string {
+  const typoVars = buildTypographyVars(typography);
+  const vars = [colorVars, ...Object.entries(typoVars).map(([k, v]) => `${k}:${v}`)].join(";");
   const doctype = "<!doctype html>";
   const metaCsp = '<meta http-equiv="Content-Security-Policy" content="' + CSP + '">';
   const metaVp = '<meta name="viewport" content="width=device-width,initial-scale=1">';
@@ -227,7 +230,7 @@ export function mountSandboxedAppIframe(
   hostRef: unknown,
   options: {
     html: string;
-    theme: PluginTheme;
+    colorVars: string;
     typography?: HostTypography;
     height: number;
     onHeight(height: number): void;
@@ -252,7 +255,7 @@ export function mountSandboxedAppIframe(
   iframe.style.display = "block";
   iframe.style.borderRadius = "8px";
   iframe.style.backgroundColor = "transparent";
-  iframe.srcdoc = buildSrcdoc(options.html, options.theme, options.typography);
+  iframe.srcdoc = buildSrcdoc(options.html, options.colorVars, options.typography);
 
   container.innerHTML = "";
   container.appendChild(iframe);
