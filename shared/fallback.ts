@@ -146,7 +146,16 @@ export async function checkSpec(
     : { ok: false, report: `Fix before replying:\n${problems.join("\n")}\n\n${preview}` };
 }
 
-export const REPAIR_MARKER = "[genui]";
+export const REPAIR_ID_PREFIX = "genui-repair-";
+const REPAIR_HEADER = "[genui] Automatic repair request from Generative UI. These UI blocks failed to render:";
+const REPAIR_INSTRUCTIONS = "Send the corrected blocks only, using components from the Inline UI reference. Do not explain the fix.";
+
+// If the host dropped the ID, still guard against a retry loop on the full prompt.
+// The client requires a tagged ID before changing the presentation of a message.
+export function isRepairRequest(item: { clientMessageId?: string; text: string }): boolean {
+  if (item.clientMessageId && !item.clientMessageId.startsWith(REPAIR_ID_PREFIX)) return false;
+  return item.text.startsWith(REPAIR_HEADER + "\n\nBlock ") && item.text.endsWith(REPAIR_INSTRUCTIONS);
+}
 
 /**
  * The follow-up that asks the agent to rewrite the ```ui blocks of `reply` that fail, or null when they all render.
@@ -162,11 +171,7 @@ export async function repairRequest(reply: string | string[], load: Loader): Pro
     if (problems.length > 0) failures.push(`Block ${index + 1}:\n${problems.join("\n")}`);
   }
   if (failures.length === 0) return null;
-  return [
-    `${REPAIR_MARKER} Your last reply has \`\`\`ui blocks the user sees as errors:`,
-    ...failures,
-    "Send the corrected blocks only, using components from the Inline UI reference. Do not explain the fix.",
-  ].join("\n\n");
+  return [REPAIR_HEADER, ...failures, REPAIR_INSTRUCTIONS].join("\n\n");
 }
 
 /**

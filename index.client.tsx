@@ -8,7 +8,9 @@ import {
 } from "./shared/rpc";
 import {
   GENUI_BLOCK_KIND,
+  GENUI_REPAIR_KIND,
   GENUI_TEXT_KIND,
+  repairTimelineMessage,
   splitTimelineMessage,
 } from "./shared/segment";
 import {
@@ -17,6 +19,7 @@ import {
   GalleryWorkspacePanel,
 } from "./client/gallery";
 import { TimelineBlockItem, TimelineTextItem } from "./client/live-ui";
+import { RepairNotice } from "./client/repair-notice";
 import type { WorkspaceLayout } from "./client/web";
 import { registerQueuePills } from "./client/queue-pill";
 import { GenUiSettingsScreen } from "./client/settings";
@@ -45,6 +48,19 @@ export default function contribute(client: PluginClientContext) {
     transform({ item, phase }) {
       return splitTimelineMessage(item.text, phase, item.messageId);
     },
+  });
+
+  client.addTimelineTransformer({
+    id: "genui-repair",
+    query: { itemType: "user_message" },
+    transform: ({ item }) => repairTimelineMessage(item),
+  });
+
+  client.addTimelineRenderer({
+    kind: GENUI_REPAIR_KIND,
+    version: 1,
+    schema: genuiTextDataSchema,
+    Component: RepairNotice,
   });
 
   client.addTimelineRenderer({
